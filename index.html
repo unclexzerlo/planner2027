@@ -626,8 +626,8 @@ agTest:['Test connection','اختبار الاتصال'],
 agSaveCfg:['Save settings','حفظ الإعدادات'],
 agSaved:['API settings saved','تم حفظ إعدادات الـ API'],
 agClear:['Clear chat','مسح المحادثة'],
-agOffline:['Local mode (add FreeModel key in ⚙)','وضع محلي (أضف مفتاح FreeModel من ⚙)'],
-agReady:['FreeModel connected','متصل بـ FreeModel'],
+agOffline:['Local mode (⚙ for providers)','وضع محلي (⚙ للمزوّدين)'],
+agReady:['Planner Cloud connected','متصل بـ Planner Cloud'],
 agClaude:['Claude built-in','متصل بـ Claude'],
 agKeyNote:['Stored only in your browser localStorage. Never shared except with your configured Base URL.','يُحفظ المفتاح في متصفحك فقط (localStorage) ولا يُرسل إلا إلى رابط الـ API الذي تحدده.'],
 agTesting:['Testing…','جاري الاختبار…'],
@@ -1459,52 +1459,45 @@ function saveS(S){
 
 const BANSOS_MODELS=['deepseek-v4.1-flash-1017','deepseek-v4.1-flash-1214','gemini-4-carbon','gemini-4-neon','gpt-6.3-astra','gpt-6.2-sol','claude-fable-5.2','claude-opus-5.5','qwen4-max','kimi-k3.1-pro','glm-5.4','minimax-m4'];
 const PROV_CATALOG={
-  pollinations:{name:'Free (no key)',baseUrl:'https://text.pollinations.ai/openai',models:'openai-fast,openai-large,gemini,mistral',keyUrl:'https://pollinations.ai',note:'Works right now with no key. One reply every 45 seconds. Falls back to another free model for Arabic.',noKey:true,noTools:true,noSystem:true},
   proxy:{name:'Planner Cloud (no key)',baseUrl:'https://planner-proxy.unclexzerlo.workers.dev/chat/completions',models:'deepseek-v4.1-flash-1017',keyUrl:'',note:'Works right now with no key. Runs through your own Cloudflare Worker, so the key stays server-side.',kind:'proxy',enabled:true,modelOptions:BANSOS_MODELS},
-  gemini:{name:'Google Gemini',baseUrl:'https://generativelanguage.googleapis.com/v1beta/openai',models:'gemini-3.8-flash, gemini-helium, gemini-3.5-flash-lite',keyUrl:'https://aistudio.google.com/apikey',note:'AI Studio key (free tier works).'},
-  tokenrouter:{name:'TokenRouter',baseUrl:'https://api.tokenrouter.com/v1',models:'deepseek/deepseek-v4.1-flash-1214-free',keyUrl:'https://www.tokenrouter.com',note:'OpenAI-compatible gateway. Free model listed.'},
-  deepseek:{name:'DeepSeek',baseUrl:'https://api.deepseek.com',models:'deepseek-flash, deepseek-v4-pro',keyUrl:'https://platform.deepseek.com/api_keys',note:'Direct DeepSeek API.'},
-  jarvisai:{name:'JarvisAI',baseUrl:'https://jarvisai.to/v1',models:'auto',keyUrl:'',note:''},
-  freemodel:{name:'FreeModel',baseUrl:'https://api.freemodel.dev/v1',models:'auto',keyUrl:'',note:''},
-  bansos:{name:'Bansos (JarvisAI)',baseUrl:'https://bansos.gratis/v1',models:'deepseek-v4.1-flash-1017',keyUrl:'https://jarvisai.to',note:'Free tier 20 requests/min. Paste your key in settings. Needs the cloud proxy: this host blocks browser calls.',modelOptions:BANSOS_MODELS}
+  bansos:{name:'Bansos (JarvisAI)',baseUrl:'https://bansos.gratis/v1',models:'deepseek-v4.1-flash-1017',keyUrl:'https://jarvisai.to',note:'Free tier 20 requests/min. Paste your key in settings. Needs the cloud proxy: this host blocks browser calls.',modelOptions:BANSOS_MODELS},
+  tokenrouter:{name:'TokenRouter',baseUrl:'https://api.tokenrouter.com/v1',models:'deepseek/deepseek-v4.1-flash-1214-free',keyUrl:'https://www.tokenrouter.com',note:'OpenAI-compatible gateway. Free model listed.'}
 };
-const DEF_PROVIDERS=()=>['proxy','pollinations','bansos','tokenrouter','gemini','deepseek','jarvisai','freemodel'].map(id=>({id,...PROV_CATALOG[id],apiKey:'',enabled:PROV_CATALOG[id].enabled!==false}));
+const PROV_ORDER=['proxy','bansos','tokenrouter'];
+const CFG_SCHEMA=3;
+const DEF_PROVIDERS=()=>PROV_ORDER.map(id=>({id,...PROV_CATALOG[id],apiKey:'',enabled:true}));
 function provReady(p){return !!(p&&p.enabled&&((p.kind==='proxy')||p.noKey||(p.apiKey&&String(p.apiKey).trim())))}
+// Rebuilds the provider chain from the catalog, so an old saved list can never
+// hide Planner Cloud or bring back rows that cannot work. Only API keys the
+// user already pasted are carried over, and only for providers that still exist.
 function migrateProviders(list){
-  const out=(Array.isArray(list)?list:[]).map(x=>{
-    const p={...x};p.models=p.models||p.model||'auto';
-    const cat=PROV_CATALOG[p.id];
-    if(cat){
-      if(!p.baseUrl||/^https?:\/\/(www\.)?tokenrouter\.com/i.test(p.baseUrl))p.baseUrl=cat.baseUrl;
-      if(!p.name)p.name=cat.name;if(!p.keyUrl)p.keyUrl=cat.keyUrl;if(!p.note)p.note=cat.note;if(cat.kind)p.kind=cat.kind;
-            if(cat.modelOptions)p.modelOptions=cat.modelOptions;
-      if(/^auto$/i.test(String(p.models||'').trim())&&cat.models!=='auto')p.models=cat.models;
-    }
+  const prev=(Array.isArray(list)?list:[]).filter(p=>p&&typeof p==='object');
+  const keptKey={};
+  prev.forEach(p=>{if(p.id&&p.apiKey&&String(p.apiKey).trim())keptKey[p.id]=p.apiKey});
+  return PROV_ORDER.map((id,idx)=>{
+    const cat=PROV_CATALOG[id],old=prev.find(p=>p&&p.id===id)||{};
+    const p={id,...cat,baseUrl:cat.baseUrl,apiKey:keptKey[id]||'',enabled:idx===0?true:(old.enabled!==false)};
+    if(cat.kind==='proxy'){p.kind='proxy';p.enabled=true;p.baseUrl=cat.baseUrl;p.models=cat.models}
+    else if(old.models&&String(old.models).trim())p.models=String(old.models).trim();
     return p;
   });
-  out.forEach(p=>{const cat=PROV_CATALOG[p.id];if(cat&&cat.kind==='proxy'&&cat.baseUrl){p.baseUrl=cat.baseUrl;p.enabled=true;p.models=p.models||cat.models;}});
-  const pi=out.findIndex(p=>p.id==='proxy');
-  if(pi>0){const pr=out.splice(pi,1)[0];out.unshift(pr);}
-  const missing=['pollinations','bansos','tokenrouter','gemini','deepseek','proxy'].filter(id=>!out.some(p=>p.id===id));
-  out.unshift(...missing.map(id=>({id,...PROV_CATALOG[id],apiKey:'',enabled:PROV_CATALOG[id].enabled!==false})));
-  return out;
 }
 function getCfg(){
-  let c={notif:false,providers:DEF_PROVIDERS()};
+  let c={v:CFG_SCHEMA,notif:false,providers:DEF_PROVIDERS()};
   try{
     const s=JSON.parse(localStorage.getItem(AG_KEY)||'{}');
     if(s&&typeof s==='object'){
       c.notif=!!s.notif;
-      if(Array.isArray(s.providers)&&s.providers.length)c.providers=migrateProviders(s.providers);
+      c.providers=migrateProviders(s.providers);
     }
   }catch(e){}
   return c;
 }
-function saveCfg(c){try{localStorage.setItem(AG_KEY,JSON.stringify(c))}catch(e){}}
+function saveCfg(c){try{c.v=CFG_SCHEMA;localStorage.setItem(AG_KEY,JSON.stringify(c))}catch(e){}}
 
 // Track rate-limited (429) model cooldowns and last latency
 const cooldowns={}; // "provId::model" -> timestamp until
-let lastUsedInfo=''; // e.g. "FreeModel / auto (420ms)"
+let lastUsedInfo=''; // e.g. "Planner Cloud (no key) / deepseek-v4.1-flash-1017 (420ms)"
 
 let hist=[];try{hist=JSON.parse(localStorage.getItem(HIST_KEY)||'[]')}catch(e){hist=[]}
 function saveHist(){hist=hist.slice(-60);try{localStorage.setItem(HIST_KEY,JSON.stringify(hist))}catch(e){}}
@@ -1783,13 +1776,31 @@ function execTool(name,args,logOut,pdfOut){
 
 // ---------- MULTI-PROVIDER + MULTI-MODEL FALLBACK ----------
 function safeBase(u){u=String(u||'').trim().replace(/\/+$/,'');if(!/^https:\/\//i.test(u)&&!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(u))throw new Error(isAr()?'الرابط لازم يبدأ بـ https://':'Base URL must start with https://');return u}
+function fetchFailText(prov,e){
+  const ar=isAr(),nm=(prov&&prov.name)||'';
+  const msg=String((e&&(e.message||e.name))||'');
+  if(/timeout|timed out|مهلة/i.test(msg))
+    return ar?`${nm}: المزوّد مبيردّش (مهلة 20 ثانية). جرّب تاني، أو استخدم "Planner Cloud (بدون مفتاح)" اللي فوق.`
+             :`${nm}: no answer within 20s. Try again, or use "Planner Cloud (no key)" above.`;
+  if(/failed to fetch|networkerror|load failed|network|cors|unreachable/i.test(msg))
+    return ar?`${nm}: المزوّد مش بيسمح للمتصفح يتصل بيه مباشرة (CORS)، فجلب النماذج بيقع من الصفحة. الحل: استخدم "Planner Cloud (بدون مفتاح)" اللي فوق، أو اكتب أسماء النماذج بإيدك في خانة models.`
+             :`${nm}: this provider blocks browser calls (CORS), so fetching models from the page fails. Use "Planner Cloud (no key)" above, or type the model names into the models field.`;
+  return ar?`${nm}: ${msg}`:`${nm}: ${msg}`;
+}
 async function fetchModelsFor(prov){
-  if(prov.kind==='proxy')throw new Error(isAr()?'الخادم بنماذجه الثابتة':'the proxy uses a fixed model list');
+  if(prov.kind==='proxy')throw new Error(isAr()?'الخادم السحابي شغال بقائمة نماذجه الثابتة — مش محتاج جلب.':'the cloud proxy uses its fixed model list — nothing to fetch.');
   const url=safeBase(prov.baseUrl)+'/models';
-  const r=await Promise.race([fetch(url,{headers:{'Authorization':'Bearer '+prov.apiKey.trim()}}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('Timeout')),20000))]);
+  let r=null;
+  try{
+    r=await Promise.race([fetch(url,{headers:{'Authorization':'Bearer '+String(prov.apiKey||'').trim()}}),new Promise((_,rej)=>setTimeout(()=>rej(Object.assign(new Error('Timeout'),{name:'TimeoutError'})),20000))]);
+  }catch(e){throw new Error(fetchFailText(prov,e))}
   if(!r.ok)throw new Error(await readErr(r));
-  const j=await r.json();
-  return (j.data||j.models||[]).map(x=>x.id||x.name||x).filter(Boolean).slice(0,40);
+  let j=null;
+  try{j=await r.json()}catch(e){throw new Error(isAr()?`${prov.name}: رد المزوّد مش JSON مفهوم — يمكن المسار /models مش موجود عند المزوّد ده.`:`${prov.name}: reply was not JSON — this provider may not expose /models.`)}
+  const list=(j&&(j.data||j.models))||[];
+  const ids=(Array.isArray(list)?list:[]).map(x=>x&&(x.id||x.name)||x).filter(Boolean);
+  if(!ids.length)throw new Error(isAr()?`${prov.name}: المزوّد رد بدون أي أسماء نماذج — اكتب اسم الموديل بإيدك.`:`${prov.name}: no model names in the reply — type the model name yourself.`);
+  return ids.slice(0,40);
 }
 function httpErrText(status,body){
   let m='';
@@ -2129,10 +2140,10 @@ $('agProvList').onclick=async e=>{
   const fm=e.target.closest('[data-pfetch]');
   if(fm){
     syncDraftFromDom();const i=+fm.dataset.pfetch,pr=draftProvs[i];
-    if(!pr.apiKey||!pr.apiKey.trim()){setProvSt(i,'err',isAr()?'الصق المفتاح الأول':'paste the key first');return}
+    if(!pr.apiKey||!pr.apiKey.trim()){setProvSt(i,'err',isAr()?'المزوّد ده محتاج مفتاح الأول — الصقه في خانة المفتاح تحت، وبعدها دوس جلب النماذج.':'this provider needs a key first — paste it in the key field below, then fetch models.');return}
     setProvSt(i,'',isAr()?'جاري الجلب…':'fetching…');
     try{const list=await fetchModelsFor(pr);if(list.length){pr.models=list.slice(0,8).join(', ');renderProvList();setProvSt(i,'ok','✓ '+list.length+' '+(isAr()?'موديل':'models'))}else setProvSt(i,'err',isAr()?'مفيش نماذج':'no models')}
-    catch(err){setProvSt(i,'err','⚠ '+err.message)}
+    catch(err){setProvSt(i,'err','⚠ '+(err&&err.message?err.message:fetchFailText(pr,err)))}
   }
 };
 $('agProvList').onchange=e=>{
