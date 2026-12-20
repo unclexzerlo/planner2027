@@ -1260,6 +1260,13 @@ setInterval(()=>{if($('quiz').classList.contains('on')||document.activeElement?.
 .ag-prov-mv{border:1px solid var(--line);background:var(--glass2);color:var(--ink);border-radius:6px;width:23px;height:23px;padding:0;font-size:11px;cursor:pointer}
 .ag-prov-st{font-size:10.5px;color:var(--soft)}
 .ag-prov-st.ok{color:#4ee59d}.ag-prov-st.err{color:#ff8ea3}
+.ag-note.warn{color:#ffd28a}
+.ag-note.ok{color:#4ee59d}
+.ag-prov-key{font-size:10px;padding:1px 6px;border-radius:999px;border:1px solid var(--line);color:var(--soft);white-space:nowrap}
+.ag-prov-key.ok{color:#4ee59d;border-color:rgba(78,229,157,.5);background:rgba(78,229,157,.1)}
+.ag-prov-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.ag-prov-row .ag-prov-mv{width:auto;padding:0 8px;height:23px;font-size:11px}
+.ag-prov-link{font-size:11px;color:var(--pop);text-decoration:underline;padding:0 4px}
 
 .ag-persona{display:flex;gap:5px;overflow-x:auto;padding:6px 10px;border-bottom:1px solid rgba(255,255,255,.06)}
 .ag-persona .chip{min-height:26px;padding:2px 9px;font-size:11px;white-space:nowrap;flex:none}
@@ -1356,14 +1363,17 @@ setInterval(()=>{if($('quiz').classList.contains('on')||document.activeElement?.
   </div>
 
   <div class="ag-cfg" id="agCfg">
+    <div class="ag-note" id="agCloudNote"></div>
     <div class="ag-note" id="agChainNote"></div>
     <div id="agProvList" style="display:grid;gap:6px"></div>
     <div class="row wrap">
       <button type="button" class="btn pri sm" id="agSaveCfg" data-t="agSaveCfg"></button>
-      <button type="button" class="btn sm" id="agTestAll">⚡ اختبار الكل</button>
+      <button type="button" class="btn sm" id="agTestAll">⚡ <span id="agTestAllLbl">اختبار الكل</span></button>
+      <button type="button" class="btn sm" id="agClearKeys">🗑 <span id="agClearKeysLbl">مسح المفاتيح</span></button>
     </div>
     <div class="ag-note" id="agCfgMsg"></div>
     <div class="ag-note" data-t="agKeyNote"></div>
+  </div>
   </div>
 
   <!-- CHAT PANE -->
@@ -1446,21 +1456,39 @@ function saveS(S){
   if(typeof window.__agRefresh==='function'){window.__agRefresh()}
 }
 
-const DEF_PROVIDERS=()=>[
-  {id:'freemodel',name:'FreeModel',baseUrl:'https://api.freemodel.dev/v1',models:'auto',apiKey:'',enabled:true},
-  {id:'jarvisai',name:'JarvisAI',baseUrl:'https://jarvisai.to/v1',models:'auto',apiKey:'',enabled:true},
-  {id:'tokenrouter',name:'TokenRouter',baseUrl:'https://tokenrouter.com/v1',models:'auto',apiKey:'',enabled:true},
-  {id:'bansos',name:'Bansos',baseUrl:'https://bansos.gratis/v1',models:'auto',apiKey:'',enabled:true}
-];
+const PROV_CATALOG={
+  proxy:{name:'Planner Cloud (Gemini)',baseUrl:'',models:'gemini-3.8-flash, gemini-helium',keyUrl:'',note:'Background mode: not connected yet. Once it is, this needs no key.',kind:'proxy',enabled:false},
+  gemini:{name:'Google Gemini',baseUrl:'https://generativelanguage.googleapis.com/v1beta/openai',models:'gemini-3.8-flash, gemini-helium, gemini-3.5-flash-lite',keyUrl:'https://aistudio.google.com/apikey',note:'AI Studio key (free tier works).'},
+  tokenrouter:{name:'TokenRouter',baseUrl:'https://api.tokenrouter.com/v1',models:'deepseek/deepseek-v4.1-flash-1214-free',keyUrl:'https://www.tokenrouter.com',note:'OpenAI-compatible gateway. Free model listed.'},
+  deepseek:{name:'DeepSeek',baseUrl:'https://api.deepseek.com',models:'deepseek-flash, deepseek-v4-pro',keyUrl:'https://platform.deepseek.com/api_keys',note:'Direct DeepSeek API.'},
+  jarvisai:{name:'JarvisAI',baseUrl:'https://jarvisai.to/v1',models:'auto',keyUrl:'',note:''},
+  freemodel:{name:'FreeModel',baseUrl:'https://api.freemodel.dev/v1',models:'auto',keyUrl:'',note:''},
+  bansos:{name:'Bansos',baseUrl:'https://bansos.gratis/v1',models:'auto',keyUrl:'',note:''}
+};
+const DEF_PROVIDERS=()=>['proxy','gemini','tokenrouter','deepseek','jarvisai','freemodel','bansos'].map(id=>({id,...PROV_CATALOG[id],apiKey:'',enabled:PROV_CATALOG[id].enabled!==false}));
+function provReady(p){return !!(p&&p.enabled&&((p.kind==='proxy')||(p.apiKey&&String(p.apiKey).trim())))}
+function migrateProviders(list){
+  const out=(Array.isArray(list)?list:[]).map(x=>{
+    const p={...x};p.models=p.models||p.model||'auto';
+    const cat=PROV_CATALOG[p.id];
+    if(cat){
+      if(!p.baseUrl||/^https?:\/\/(www\.)?tokenrouter\.com/i.test(p.baseUrl))p.baseUrl=cat.baseUrl;
+      if(!p.name)p.name=cat.name;if(!p.keyUrl)p.keyUrl=cat.keyUrl;if(!p.note)p.note=cat.note;if(cat.kind)p.kind=cat.kind;
+      if(/^auto$/i.test(String(p.models||'').trim())&&cat.models!=='auto')p.models=cat.models;
+    }
+    return p;
+  });
+  const missing=['proxy','gemini','tokenrouter','deepseek'].filter(id=>!out.some(p=>p.id===id));
+  out.unshift(...missing.map(id=>({id,...PROV_CATALOG[id],apiKey:'',enabled:PROV_CATALOG[id].enabled!==false})));
+  return out;
+}
 function getCfg(){
   let c={notif:false,providers:DEF_PROVIDERS()};
   try{
     const s=JSON.parse(localStorage.getItem(AG_KEY)||'{}');
     if(s&&typeof s==='object'){
       c.notif=!!s.notif;
-      if(Array.isArray(s.providers)&&s.providers.length){
-        c.providers=s.providers.map(x=>({...x,models:x.models||x.model||'auto'}));
-      }
+      if(Array.isArray(s.providers)&&s.providers.length)c.providers=migrateProviders(s.providers);
     }
   }catch(e){}
   return c;
@@ -1602,7 +1630,10 @@ function exportIcs(){
   return n;
 }
 function exportBackup(){
-  const B=getS();delete B.pin;delete B.pinHash;delete B.pinSalt;downloadBlob(new Blob([JSON.stringify(B,null,2)],{type:'application/json'}),`planner-2027-backup-${today()}.json`);
+  const B=getS();delete B.pin;delete B.pinHash;delete B.pinSalt;
+  const strip=o=>{if(!o||typeof o!=='object')return o;for(const k of Object.keys(o)){if(/apikey|api_key|secret|providers/i.test(k))delete o[k];else if(o[k]&&typeof o[k]==='object')strip(o[k])}return o};
+  strip(B);
+  downloadBlob(new Blob([JSON.stringify(B,null,2)],{type:'application/json'}),`planner-2027-backup-${today()}.json`);
 }
 function importBackup(f){
   const ar=isAr();
@@ -1746,42 +1777,102 @@ function execTool(name,args,logOut,pdfOut){
 // ---------- MULTI-PROVIDER + MULTI-MODEL FALLBACK ----------
 function safeBase(u){u=String(u||'').trim().replace(/\/+$/,'');if(!/^https:\/\//i.test(u)&&!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(u))throw new Error(isAr()?'الرابط لازم يبدأ بـ https://':'Base URL must start with https://');return u}
 async function fetchModelsFor(prov){
+  if(prov.kind==='proxy')throw new Error(isAr()?'الخادم بنماذجه الثابتة':'the proxy uses a fixed model list');
   const url=safeBase(prov.baseUrl)+'/models';
   const r=await Promise.race([fetch(url,{headers:{'Authorization':'Bearer '+prov.apiKey.trim()}}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('Timeout')),20000))]);
-  if(!r.ok)throw new Error('HTTP '+r.status);
+  if(!r.ok)throw new Error(await readErr(r));
   const j=await r.json();
-  return (j.data||j.models||[]).map(x=>x.id||x.name||x).filter(Boolean).slice(0,25);
+  return (j.data||j.models||[]).map(x=>x.id||x.name||x).filter(Boolean).slice(0,40);
+}
+function httpErrText(status,body){
+  let m='';
+  try{const j=JSON.parse(body);m=(j.error&&(j.error.message||j.error.type))||j.message||''}catch(e){m=String(body||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,160)}
+  const ar=isAr();
+  if(status===401||status===403)return (ar?'المفتاح مرفوض':'Key rejected')+' ('+status+')'+(m?' — '+m:'');
+  if(status===404)return (ar?'الموديل أو المسار غير موجود':'model or endpoint not found')+' (404)'+(m?' — '+m:'');
+  if(status===429)return (ar?'تجاوز الحد':'rate limited')+' (429)'+(m?' — '+m:'');
+  return 'HTTP '+status+(m?' — '+m:'');
+}
+async function readErr(resp){let b='';try{b=await resp.text()}catch(e){}return httpErrText(resp.status,b)}
+function proxyJsonp(url,payload){
+  return new Promise((res,rej)=>{
+    const cb='__pcb'+Math.random().toString(36).slice(2,9);
+    const s=document.createElement('script');let done=false;
+    const to=setTimeout(()=>{fin();rej(new Error(isAr()?'انتهت المهلة':'timeout'))},40000);
+    function fin(){if(done)return;done=true;clearTimeout(to);try{delete window[cb]}catch(e){window[cb]=undefined}if(s.parentNode)s.parentNode.removeChild(s)}
+    window[cb]=d=>{fin();res(d)};
+    s.onerror=()=>{fin();rej(new Error(isAr()?'تعذّر تحميل الخادم':'script load failed'))};
+    let enc='';try{enc=btoa(unescape(encodeURIComponent(JSON.stringify(payload))))}catch(e){enc=''}
+    s.src=url+'?cb='+encodeURIComponent(cb)+'&p='+encodeURIComponent(enc);
+    document.head.appendChild(s);
+  });
+}
+async function callProxy(prov,model,messages){
+  const raw=String(prov.baseUrl||'').trim();
+  if(!raw||raw.indexOf('__')===0)throw new Error(isAr()?'الخادم السحابي غير مضبوط بعد':'the cloud proxy is not set up yet');
+  const url=safeBase(raw);
+  const payload={model:model||'gemini-3.8-flash',messages};
+  let data=null,httpFail='';
+  try{
+    const r=await Promise.race([
+      fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),redirect:'follow'}),
+      new Promise((_,rej)=>setTimeout(()=>rej(Object.assign(new Error('timeout'),{name:'AbortError'})),45000))
+    ]);
+    if(!r.ok){httpFail=await readErr(r)}
+    else{
+      const txt=await r.text();
+      try{data=JSON.parse(txt)}catch(e){httpFail=(isAr()?'رد غير صالح من الخادم: ':'bad response from the proxy: ')+String(txt).slice(0,140)}
+    }
+  }catch(e){httpFail=e.name==='AbortError'?(isAr()?'انتهت المهلة':'timeout'):(isAr()?'تعذّر الوصول للخادم (شبكة/CORS)':'proxy unreachable (network/CORS)')}
+  if(!data){try{data=await proxyJsonp(url,payload)}catch(e){throw new Error(httpFail||e.message)}}
+  if(data&&data.error){const m=(data.error&&(data.error.message||data.error.type))||'';throw new Error((isAr()?'الخادم: ':'proxy: ')+(m||JSON.stringify(data.error).slice(0,120)))}
+  if(!data||!data.choices)throw new Error(isAr()?'رد غير متوقع من الخادم':'unexpected proxy response');
+  return data;
 }
 async function callOneModel(prov,model,messages){
-  const url=safeBase(prov.baseUrl)+'/chat/completions';
-  let tmr;const timeout=new Promise((_,rej)=>{tmr=setTimeout(()=>rej(Object.assign(new Error('Timeout'),{name:'AbortError'})),25000)});
   const t0=performance.now();
+  if(prov.kind==='proxy'){
+    const data=await callProxy(prov,model,messages);
+    lastUsedInfo=`${prov.name} / ${model} (${Math.round(performance.now()-t0)}ms)`;
+    return data;
+  }
+  const url=safeBase(prov.baseUrl)+'/chat/completions';
+  const body={model,messages,stream:false,temperature:0.4};
+  if(Array.isArray(TOOLS)&&TOOLS.length){body.tools=TOOLS;body.tool_choice='auto'}
+  let tmr;const timeout=new Promise((_,rej)=>{tmr=setTimeout(()=>rej(Object.assign(new Error(isAr()?'انتهت المهلة':'timeout'),{name:'AbortError'})),30000)});
   try{
-    const resp=await Promise.race([timeout,fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+prov.apiKey.trim()},body:JSON.stringify({model,messages,tools:TOOLS,tool_choice:'auto',temperature:0.4})})]);
-    if(resp.status===429){cooldowns[prov.id+'::'+model]=Date.now()+60000;throw new Error('429 Rate limit (60s cooldown)')}
-    if(!resp.ok)throw new Error(`HTTP ${resp.status}`);
+    let resp;
+    try{resp=await Promise.race([timeout,fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+prov.apiKey.trim()},body:JSON.stringify(body)})])}
+    catch(e){throw new Error(e.name==='AbortError'?(isAr()?'انتهت المهلة':'timeout'):(isAr()?'تعذّر الوصول (شبكة/CORS)':'unreachable (network/CORS)'))}
+    if(resp.status===429)cooldowns[prov.id+'::'+model]=Date.now()+60000;
+    if(!resp.ok)throw new Error(await readErr(resp));
     const data=await resp.json();
+    if(!data||!data.choices)throw new Error(isAr()?'رد غير متوقع':'unexpected response');
     lastUsedInfo=`${prov.name} / ${model} (${Math.round(performance.now()-t0)}ms)`;
     return data;
   }finally{clearTimeout(tmr)}
 }
+let lastFailures=[];
 async function callApi(messages,logOut){
-  const ready=(getCfg().providers||[]).filter(x=>x.enabled&&x.apiKey&&x.apiKey.trim());
-  const errs=[];let attempts=0;const deadline=Date.now()+60000;
+  const ready=(getCfg().providers||[]).filter(provReady);
+  const errs=[];let attempts=0;const deadline=Date.now()+90000;
   for(const prov of ready){
     const models=String(prov.models||'auto').split(',').map(s=>s.trim()).filter(Boolean);
     for(const mdl of models){
       const ck=prov.id+'::'+mdl;
-      if(cooldowns[ck]&&Date.now()<cooldowns[ck])continue;
-      if(Date.now()>deadline){errs.push('Timeout');break}
+      if(cooldowns[ck]&&Date.now()<cooldowns[ck]){errs.push({p:prov.name,m:mdl,r:(isAr()?'في فترة تهدئة':'cooling down')});continue}
+      if(Date.now()>deadline){errs.push({p:prov.name,m:mdl,r:(isAr()?'انتهت المهلة':'timeout')});break}
       try{
         const data=await callOneModel(prov,mdl,messages);
-        if(attempts>0&&logOut)logOut.push({ok:true,msg:`↩ ${prov.name} / ${mdl}`});
+        if(attempts>0&&logOut)logOut.push({ok:true,msg:(isAr()?'رجع لـ ':'Fell back to ')+`${prov.name} / ${mdl}`+(errs.length?' — '+errs.map(x=>`${x.p}: ${x.r}`).join('; '):'')});
+        lastFailures=errs;
         return data;
-      }catch(e){attempts++;errs.push(`${prov.name}/${mdl}: ${e.name==='AbortError'?'Timeout':e.message}`)}
+      }catch(e){attempts++;errs.push({p:prov.name,m:mdl,r:e.message})}
     }
   }
-  throw new Error(errs.join(' | ')||'No ready models');
+  lastFailures=errs;
+  const e=new Error(errs.map(x=>`${x.p} (${x.m}): ${x.r}`).join(' | ')||'No ready models');
+  e.failures=errs;throw e;
 }
 
 function sysPrompt(){
@@ -1796,7 +1887,7 @@ async function runAgent(userText,imgDataUrl){
   if(!imgDataUrl&&/^\/(pdf|focus|zen|ics|models|plan|budget|journal|template|search)\b/i.test(String(userText||'').trim())){
     return runLocalAgent(userText);
   }
-  const ready=(getCfg().providers||[]).filter(x=>x.enabled&&x.apiKey&&x.apiKey.trim());
+  const ready=(getCfg().providers||[]).filter(provReady);
   if(!ready.length)return runLocalAgent(userText);
   const actions=[],pdfs=[];
   const uContent=imgDataUrl?[{type:'text',text:userText||'Extract tasks/events from this image.'},{type:'image_url',image_url:{url:imgDataUrl}}]:userText;
@@ -1837,13 +1928,15 @@ function runLocalAgent(text){
 
 // ---------- UI ----------
 function updateStatus(){
-  const c=getCfg(),ar=isAr(),ready=(c.providers||[]).filter(x=>x.enabled&&x.apiKey?.trim());
+  const c=getCfg(),ar=isAr(),ready=(c.providers||[]).filter(provReady);
   $('agStat').classList.toggle('ok',ready.length>0);
   $('agStatTxt').textContent=ready.length?(lastUsedInfo||`${ready[0].name} (${ready.length}×)`):(ar?'وضع محلي (⚙ لإضافة مفاتيح)':'Local mode (⚙)');
   const ov=getOverdue(getS()).length;$('agBadge').textContent=ov;$('agBadge').classList.toggle('on',ov>0);
   $('agTabChat').textContent=ar?'💬 المحادثة':'💬 Chat';
   $('agTabTools').textContent=ar?'⚡ الأدوات':'⚡ Tools';
   $('agTabMem').textContent=ar?'🧠 الذاكرة':'🧠 Memory';
+  if($('agTestAllLbl'))$('agTestAllLbl').textContent=ar?'اختبار الكل':'Test all';
+  if($('agClearKeysLbl'))$('agClearKeysLbl').textContent=ar?'مسح المفاتيح':'Clear keys';
 }
 function renderPersonas(){
   const ar=isAr();
@@ -1955,48 +2048,81 @@ function openPanel(v){$('agPanel').classList.toggle('on',v);$('agScrim').classLi
 let draftProvs=[];
 function renderProvList(){
   const ar=isAr();
-  $('agChainNote').textContent=ar?'يدعم تعدد النماذج داخل كل مزوّد (افصل بينها بفاصلة: auto, deepseek-chat) وينتقل تلقائياً من الأقوى للأقل.':'Supports comma-separated models per provider (e.g. auto, model-2) with auto-failover across models and providers.';
-  $('agProvList').innerHTML=draftProvs.map((pr,i)=>`
+  $('agChainNote').textContent=ar
+    ?'الترتيب من فوق لتحت هو ترتيب التجربة: لو مزوّد فشل ينتقل للي بعده ويقول لك مين فشل وليه. المفاتيح تتحفظ في متصفحك بس (localStorage) ومش بتتبعت غير لرابط الـ API بتاع نفس المزوّد.'
+    :'Order top-to-bottom is the fallback chain: if a provider fails the next one is tried, and you are told which one failed and why. Keys stay in this browser (localStorage) and go only to that provider\'s own API URL.';
+  const cloud=draftProvs.find(p=>p.kind==='proxy');
+  if($('agCloudNote')){
+    const on=!!(cloud&&cloud.baseUrl&&cloud.baseUrl.indexOf('http')===0);
+    $('agCloudNote').textContent=on
+      ?(ar?'الوضع السحابي متصل: مفيش مفتاح مطلوب.':'Background mode is connected: no key needed.')
+      :(ar?'الوضع السحابي (بدون مفتاح) لسه مش متوصل. الصق مفتاح تحت والتطبيق يشتغل فوراً.':'Background mode (no key needed) is not connected yet. Paste an API key below and the app works right now.');
+    $('agCloudNote').className='ag-note'+(on?' ok':' warn');
+  }
+  $('agProvList').innerHTML=draftProvs.map((pr,i)=>{
+    const isProxy=pr.kind==='proxy';
+    const cfgd=isProxy?!!pr.baseUrl:!!(pr.apiKey&&pr.apiKey.trim());
+    return `
     <div class="ag-prov${pr.enabled?'':' off'}" data-pi="${i}">
       <div class="ag-prov-hd">
         <span class="ag-prov-rk">${i+1}</span>
         <input type="checkbox" data-pf="enabled" ${pr.enabled?'checked':''} style="width:15px;height:15px;accent-color:var(--acc)">
         <b>${esc(pr.name)}</b>
-        <button type="button" class="ag-prov-mv" data-pfetch="${i}" title="Fetch models">↓M</button>
-        <button type="button" class="ag-prov-mv" data-pmv="-1" ${i===0?'disabled':''}>↑</button>
-        <button type="button" class="ag-prov-mv" data-pmv="1" ${i===draftProvs.length-1?'disabled':''}>↓</button>
+        <span class="ag-prov-key${cfgd?' ok':''}">${isProxy?(ar?'بدون مفتاح':'no key'):(cfgd?(ar?'✓ مفتاح محفوظ':'✓ key set'):(ar?'بدون مفتاح':'no key'))}</span>
+        <button type="button" class="ag-prov-mv" data-pmv="-1" ${i===0?'disabled':''} title="Up">↑</button>
+        <button type="button" class="ag-prov-mv" data-pmv="1" ${i===draftProvs.length-1?'disabled':''} title="Down">↓</button>
       </div>
-      <input type="text" data-pf="baseUrl" value="${esc(pr.baseUrl)}" placeholder="Base URL" dir="ltr">
-      <input type="text" data-pf="models" value="${esc(pr.models||'auto')}" placeholder="Models: auto, model-2, ..." dir="ltr">
-      <input type="password" data-pf="apiKey" value="${esc(pr.apiKey||'')}" placeholder="API Key" dir="ltr" autocomplete="off">
-      <div class="ag-prov-st" id="agPSt_${i}">${pr.apiKey?(ar?'مفتاح محفوظ':'Key set'):(ar?'بدون مفتاح':'No key')}</div>
-    </div>`).join('');
+      ${pr.note?`<div class="ag-prov-st" style="opacity:.72">${esc(pr.note)}</div>`:''}
+      <input type="text" data-pf="baseUrl" value="${esc(pr.baseUrl)}" placeholder="Base URL" dir="ltr" spellcheck="false" autocapitalize="off">
+      <input type="text" data-pf="models" value="${esc(pr.models||'auto')}" placeholder="models: a, b" dir="ltr" spellcheck="false" autocapitalize="off">
+      ${isProxy?'':`<input type="password" data-pf="apiKey" value="${esc(pr.apiKey||'')}" placeholder="${ar?'الصق مفتاح API':'Paste API key'}" dir="ltr" autocomplete="off" spellcheck="false">`}
+      <div class="ag-prov-row">
+        <button type="button" class="ag-prov-mv" data-ptest="${i}">${ar?'اختبار':'Test'}</button>
+        ${isProxy?'':`<button type="button" class="ag-prov-mv" data-pfetch="${i}">${ar?'جلب النماذج':'Fetch models'}</button>`}
+        ${pr.keyUrl?`<a class="ag-prov-link" href="${esc(pr.keyUrl)}" target="_blank" rel="noopener noreferrer">${ar?'مفتاح ↗':'Get key ↗'}</a>`:''}
+      </div>
+      <div class="ag-prov-st" id="agPSt_${i}">${isProxy?((pr.baseUrl&&pr.baseUrl.indexOf('http')===0)?(ar?'متصل':'connected'):(ar?'غير متصل — الصق مفتاح تحت':'not connected — paste a key below')):(cfgd?(ar?'جاهز':'configured'):(ar?'الصق مفتاح':'paste a key'))}</div>
+    </div>`}).join('');
 }
 function syncDraftFromDom(){document.querySelectorAll('#agProvList [data-pi]').forEach(c=>{const i=+c.dataset.pi;if(!draftProvs[i])return;c.querySelectorAll('[data-pf]').forEach(el=>{draftProvs[i][el.dataset.pf]=el.type==='checkbox'?el.checked:el.value.trim()})})}
+function setProvSt(i,cls,txt){const el=document.getElementById('agPSt_'+i);if(!el)return;el.className='ag-prov-st'+(cls?' '+cls:'');el.textContent=txt}
+function persistDraft(){try{const c=getCfg();c.providers=draftProvs;saveCfg(c);updateStatus()}catch(e){}}
 $('agProvList').onclick=async e=>{
   const mv=e.target.closest('[data-pmv]');
-  if(mv){syncDraftFromDom();const i=+mv.closest('[data-pi]').dataset.pi,ni=i+Number(mv.dataset.pmv);if(ni>=0&&ni<draftProvs.length){[draftProvs[i],draftProvs[ni]]=[draftProvs[ni],draftProvs[i]];renderProvList()}return}
+  if(mv){syncDraftFromDom();const i=+mv.closest('[data-pi]').dataset.pi,ni=i+Number(mv.dataset.pmv);if(ni>=0&&ni<draftProvs.length){[draftProvs[i],draftProvs[ni]]=[draftProvs[ni],draftProvs[i]];renderProvList();persistDraft()}return}
+  const pt=e.target.closest('[data-ptest]');
+  if(pt){
+    syncDraftFromDom();const i=+pt.dataset.ptest,pr=draftProvs[i];
+    if(pr.kind!=='proxy'&&!(pr.apiKey&&pr.apiKey.trim())){setProvSt(i,'err',isAr()?'الصق المفتاح الأول':'paste the key first');return}
+    const mdl=(String(pr.models||'').split(',')[0]||'').trim()||'auto';
+    setProvSt(i,'',isAr()?'جاري الاختبار…':'testing…');
+    try{await callOneModel(pr,mdl,[{role:'user',content:'Reply with the single word OK.'}]);setProvSt(i,'ok','✓ '+(isAr()?'يعمل':'works')+' · '+mdl)}
+    catch(err){setProvSt(i,'err','⚠ '+err.message)}
+    return;
+  }
   const fm=e.target.closest('[data-pfetch]');
   if(fm){
-    syncDraftFromDom();const i=+fm.dataset.pfetch,pr=draftProvs[i],st=document.getElementById('agPSt_'+i);
-    if(!pr.apiKey){st.textContent='Enter API key first';return}
-    st.textContent='Fetching /v1/models…';
-    try{const list=await fetchModelsFor(pr);if(list.length){pr.models=list.slice(0,5).join(', ');renderProvList();document.getElementById('agPSt_'+i).textContent='✓ Loaded '+list.length+' models'}}
-    catch(err){st.className='ag-prov-st err';st.textContent='⚠ '+err.message}
+    syncDraftFromDom();const i=+fm.dataset.pfetch,pr=draftProvs[i];
+    if(!pr.apiKey||!pr.apiKey.trim()){setProvSt(i,'err',isAr()?'الصق المفتاح الأول':'paste the key first');return}
+    setProvSt(i,'',isAr()?'جاري الجلب…':'fetching…');
+    try{const list=await fetchModelsFor(pr);if(list.length){pr.models=list.slice(0,8).join(', ');renderProvList();setProvSt(i,'ok','✓ '+list.length+' '+(isAr()?'موديل':'models'))}else setProvSt(i,'err',isAr()?'مفيش نماذج':'no models')}
+    catch(err){setProvSt(i,'err','⚠ '+err.message)}
   }
 };
-$('agProvList').onchange=e=>{if(e.target.dataset.pf==='enabled'){syncDraftFromDom();renderProvList()}};
+$('agProvList').onchange=e=>{if(e.target.dataset.pf==='enabled'){syncDraftFromDom();renderProvList();persistDraft()}};
 $('agCfgBtn').onclick=()=>{draftProvs=JSON.parse(JSON.stringify(getCfg().providers||DEF_PROVIDERS()));renderProvList();$('agCfg').classList.toggle('on')};
-$('agSaveCfg').onclick=()=>{syncDraftFromDom();const c=getCfg();c.providers=draftProvs;saveCfg(c);updateStatus();$('agCfgMsg').textContent=isAr()?'تم الحفظ ✓':'Saved ✓'};
+$('agSaveCfg').onclick=()=>{syncDraftFromDom();persistDraft();$('agCfgMsg').textContent=isAr()?'تم الحفظ ✓ المفاتيح في متصفحك بس':'Saved ✓ keys stay in this browser'};
+$('agClearKeys').onclick=()=>{if(!confirm(isAr()?'مسح كل المفاتيح من المتصفح؟':'Remove all API keys from this browser?'))return;syncDraftFromDom();draftProvs.forEach(p=>p.apiKey='');persistDraft();renderProvList();$('agCfgMsg').textContent=isAr()?'تم مسح المفاتيح':'Keys removed'};
 $('agTestAll').onclick=async()=>{
-  syncDraftFromDom();const c=getCfg();c.providers=draftProvs;saveCfg(c);updateStatus();let ok=0;
+  syncDraftFromDom();persistDraft();let ok=0,failed=[];
   for(let i=0;i<draftProvs.length;i++){
-    const pr=draftProvs[i],el=document.getElementById('agPSt_'+i);if(!pr.enabled||!pr.apiKey)continue;
-    el.textContent='Testing…';
-    try{await callOneModel(pr,(pr.models||'auto').split(',')[0].trim()||'auto',[{role:'user',content:'OK'}]);el.className='ag-prov-st ok';el.textContent='✓ OK';ok++}
-    catch(err){el.className='ag-prov-st err';el.textContent='⚠ '+err.message}
+    const pr=draftProvs[i];if(!provReady(pr))continue;
+    const mdl=(String(pr.models||'').split(',')[0]||'').trim()||'auto';
+    setProvSt(i,'',isAr()?'جاري الاختبار…':'testing…');
+    try{await callOneModel(pr,mdl,[{role:'user',content:'Reply with the single word OK.'}]);setProvSt(i,'ok','✓ '+(isAr()?'يعمل':'works')+' · '+mdl);ok++}
+    catch(err){setProvSt(i,'err','⚠ '+err.message);failed.push(pr.name)}
   }
-  $('agCfgMsg').textContent=`${ok} connected`;
+  $('agCfgMsg').textContent=ok+' '+(isAr()?'متصل':'connected')+(failed.length?(isAr()?' · فشل: ':' · failed: ')+failed.join(', '):'');
 };
 
 // ---------- SLASH COMMANDS, SEND, ATTACH, TTS, LOCK ----------
@@ -2022,11 +2148,14 @@ async function sendPrompt(text){
   const w=document.createElement('div');w.className='ag-m a';w.textContent=isAr()?'جاري التنفيذ…':'Working…';$('agMsgs').appendChild(w);$('agMsgs').scrollTop=1e9;
   try{const res=await runAgent(full,att?.kind==='image'?att.data:null);hist.push({role:'assistant',content:res.text||'✓',actions:res.actions,pdfs:res.pdfs})}
   catch(e){
-    const fb=runLocalAgent(text);
-    const hint=/Failed to fetch|NetworkError/i.test(e.message)
-      ?(isAr()?'تعذّر الاتصال المباشر بالمزوّدين (غالباً بسبب قيود CORS في المتصفح أو فتح الملف داخل بيئة معزولة). تم التنفيذ محلياً:':'Direct API fetch blocked (usually browser CORS or sandboxed iframe). Executed locally:')
-      :`(${e.message})`;
-    hist.push({role:'assistant',content:hint+'\n'+fb.text,actions:fb.actions,pdfs:fb.pdfs});
+    const fb=runLocalAgent(text),ar=isAr(),fails=(e&&e.failures)||[];
+    let head;
+    if(fails.length){
+      head=(ar?'تعذّر الوصول للمزوّدين:':'Provider calls failed:')+'\n'+fails.map(x=>'• '+x.p+' — '+x.r).join('\n');
+    }else if(/unreachable|CORS|network|Failed to fetch/i.test(e.message||'')){
+      head=ar?'تعذّر الاتصال بالمزوّدين (شبكة/CORS).':'Could not reach the providers (network/CORS).';
+    }else head='('+e.message+')';
+    hist.push({role:'assistant',content:head+'\n\n'+(ar?'اشتغلت محلياً: ':'Ran locally instead: ')+fb.text,actions:fb.actions,pdfs:fb.pdfs});
   }
   saveHist();renderMsgs();updateStatus();busy=false;
 }
