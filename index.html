@@ -1509,12 +1509,16 @@ function saveS(S){
 }
 
 const BANSOS_MODELS=['deepseek-v4.1-flash-1017','deepseek-v4.1-flash-1214','gemini-4-carbon','gemini-4-neon','gpt-6.3-astra','gpt-6.2-sol','claude-fable-5.2','claude-opus-5.5','qwen4-max','kimi-k3.1-pro','glm-5.4','minimax-m4'];
+const NVIDIA_MODELS=['nvidia/nemotron-3-ultra-550b-a55b','moonshotai/kimi-k3.1-pro','nvidia/nemotron-3.5-lightning-30b-a3b','qwen/qwen4-35b-a3b','google/gemma-3-12b-it'];
+const UNO_MODELS=['gpt-6:free','gemini-3.6-flash:free','claude-haiku-5-5:free','gpt-4.1:free','glm-4.5-flash:free','mercury-3:free'];
 const PROV_CATALOG={
   proxy:{name:'Planner Cloud (no key)',baseUrl:'https://planner-proxy.unclexzerlo.workers.dev/chat/completions',models:'deepseek-v4.1-flash-1017',keyUrl:'',note:'Works right now with no key. Runs through your own Cloudflare Worker, so the key stays server-side.',kind:'proxy',enabled:true,modelOptions:BANSOS_MODELS},
   bansos:{name:'Bansos (JarvisAI)',baseUrl:'https://bansos.gratis/v1',models:'deepseek-v4.1-flash-1017',keyUrl:'https://jarvisai.to',note:'Free tier 20 requests/min. Paste your key in settings. Needs the cloud proxy: this host blocks browser calls.',modelOptions:BANSOS_MODELS},
+  nvidia:{name:'Nvidia (free tier)',baseUrl:'https://planner-proxy.unclexzerlo.workers.dev/nvidia',models:'nvidia/nemotron-3-ultra-550b-a55b',keyUrl:'https://build.nvidia.com/settings',note:'مجاني للتجربة من غير كارت: اعمل حساب على build.nvidia.com والصق مفتاح nvapi- هنا. Free trial, no card.',kind:'relay',modelOptions:NVIDIA_MODELS},
+  unorouter:{name:'UnoRouter (free models)',baseUrl:'https://api.unorouter.com/v1',models:'gpt-6:free',keyUrl:'https://unorouter.com',note:'موديلات :free ببلاش، طلب واحد في الدقيقة لكل موديل. سجل بجوجل والصق المفتاح. Free models, no card.',modelOptions:UNO_MODELS},
   tokenrouter:{name:'TokenRouter',baseUrl:'https://api.tokenrouter.com/v1',models:'deepseek/deepseek-v4.1-flash-1214-free',keyUrl:'https://www.tokenrouter.com',note:'OpenAI-compatible gateway. Free model listed.'}
 };
-const PROV_ORDER=['proxy','bansos','tokenrouter'];
+const PROV_ORDER=['proxy','nvidia','unorouter','bansos','tokenrouter'];
 const CFG_SCHEMA=3;
 const DEF_PROVIDERS=()=>PROV_ORDER.map(id=>({id,...PROV_CATALOG[id],apiKey:'',enabled:true}));
 function provReady(p){return !!(p&&p.enabled&&((p.kind==='proxy')||p.noKey||(p.apiKey&&String(p.apiKey).trim())))}
