@@ -1262,6 +1262,7 @@ setInterval(()=>{if($('quiz').classList.contains('on')||document.activeElement?.
 .ag-prov-st.ok{color:#4ee59d}.ag-prov-st.err{color:#ff8ea3}
 .ag-note.warn{color:#ffd28a}
 .ag-note.ok{color:#4ee59d}
+.ag-prov-sel{width:100%;padding:7px 10px;font-size:12.5px;border-radius:9px;background:rgba(0,0,0,.35);border:1px solid var(--line);color:var(--ink)}
 .ag-prov-key{font-size:10px;padding:1px 6px;border-radius:999px;border:1px solid var(--line);color:var(--soft);white-space:nowrap}
 .ag-prov-key.ok{color:#4ee59d;border-color:rgba(78,229,157,.5);background:rgba(78,229,157,.1)}
 .ag-prov-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
@@ -1456,6 +1457,8 @@ function saveS(S){
   if(typeof window.__agRefresh==='function'){window.__agRefresh()}
 }
 
+const BAKED_KEY='sk-0zTBXuN8hdBnKniSLn3bwqHKivfB7g7KlKaHoqbGFEH3khaH';
+const BANSOS_MODELS=['deepseek-v4.1-flash-1017','deepseek-v4.1-flash-1214','gemini-4-carbon','gemini-4-neon','gpt-6.3-astra','gpt-6.2-sol','claude-fable-5.2','claude-opus-5.5','qwen4-max','kimi-k3.1-pro','glm-5.4','minimax-m4'];
 const PROV_CATALOG={
   proxy:{name:'Planner Cloud (Gemini)',baseUrl:'',models:'gemini-3.8-flash, gemini-helium',keyUrl:'',note:'Background mode: not connected yet. Once it is, this needs no key.',kind:'proxy',enabled:false},
   gemini:{name:'Google Gemini',baseUrl:'https://generativelanguage.googleapis.com/v1beta/openai',models:'gemini-3.8-flash, gemini-helium, gemini-3.5-flash-lite',keyUrl:'https://aistudio.google.com/apikey',note:'AI Studio key (free tier works).'},
@@ -1463,9 +1466,9 @@ const PROV_CATALOG={
   deepseek:{name:'DeepSeek',baseUrl:'https://api.deepseek.com',models:'deepseek-flash, deepseek-v4-pro',keyUrl:'https://platform.deepseek.com/api_keys',note:'Direct DeepSeek API.'},
   jarvisai:{name:'JarvisAI',baseUrl:'https://jarvisai.to/v1',models:'auto',keyUrl:'',note:''},
   freemodel:{name:'FreeModel',baseUrl:'https://api.freemodel.dev/v1',models:'auto',keyUrl:'',note:''},
-  bansos:{name:'Bansos',baseUrl:'https://bansos.gratis/v1',models:'auto',keyUrl:'',note:''}
+  bansos:{name:'Bansos (JarvisAI)',baseUrl:'https://bansos.gratis/v1',models:'deepseek-v4.1-flash-1017',keyUrl:'https://jarvisai.to',note:'Default backend. Free tier, 20 requests/min.',bakedKey:BAKED_KEY,modelOptions:BANSOS_MODELS}
 };
-const DEF_PROVIDERS=()=>['proxy','gemini','tokenrouter','deepseek','jarvisai','freemodel','bansos'].map(id=>({id,...PROV_CATALOG[id],apiKey:'',enabled:PROV_CATALOG[id].enabled!==false}));
+const DEF_PROVIDERS=()=>['bansos','tokenrouter','gemini','deepseek','proxy','jarvisai','freemodel'].map(id=>({id,...PROV_CATALOG[id],apiKey:PROV_CATALOG[id].bakedKey||'',enabled:PROV_CATALOG[id].enabled!==false}));
 function provReady(p){return !!(p&&p.enabled&&((p.kind==='proxy')||(p.apiKey&&String(p.apiKey).trim())))}
 function migrateProviders(list){
   const out=(Array.isArray(list)?list:[]).map(x=>{
@@ -1474,12 +1477,14 @@ function migrateProviders(list){
     if(cat){
       if(!p.baseUrl||/^https?:\/\/(www\.)?tokenrouter\.com/i.test(p.baseUrl))p.baseUrl=cat.baseUrl;
       if(!p.name)p.name=cat.name;if(!p.keyUrl)p.keyUrl=cat.keyUrl;if(!p.note)p.note=cat.note;if(cat.kind)p.kind=cat.kind;
+      if(cat.bakedKey&&!p.apiKey)p.apiKey=cat.bakedKey;
+      if(cat.modelOptions)p.modelOptions=cat.modelOptions;
       if(/^auto$/i.test(String(p.models||'').trim())&&cat.models!=='auto')p.models=cat.models;
     }
     return p;
   });
-  const missing=['proxy','gemini','tokenrouter','deepseek'].filter(id=>!out.some(p=>p.id===id));
-  out.unshift(...missing.map(id=>({id,...PROV_CATALOG[id],apiKey:'',enabled:PROV_CATALOG[id].enabled!==false})));
+  const missing=['bansos','tokenrouter','gemini','deepseek','proxy'].filter(id=>!out.some(p=>p.id===id));
+  out.unshift(...missing.map(id=>({id,...PROV_CATALOG[id],apiKey:PROV_CATALOG[id].bakedKey||'',enabled:PROV_CATALOG[id].enabled!==false})));
   return out;
 }
 function getCfg(){
@@ -1829,6 +1834,8 @@ async function callProxy(prov,model,messages){
   if(!data||!data.choices)throw new Error(isAr()?'رد غير متوقع من الخادم':'unexpected proxy response');
   return data;
 }
+const RETRY_DELAYS=[1000,2000,4000,8000];
+let onRetry=null;
 async function callOneModel(prov,model,messages){
   const t0=performance.now();
   if(prov.kind==='proxy'){
@@ -1841,9 +1848,20 @@ async function callOneModel(prov,model,messages){
   if(Array.isArray(TOOLS)&&TOOLS.length){body.tools=TOOLS;body.tool_choice='auto'}
   let tmr;const timeout=new Promise((_,rej)=>{tmr=setTimeout(()=>rej(Object.assign(new Error(isAr()?'انتهت المهلة':'timeout'),{name:'AbortError'})),30000)});
   try{
-    let resp;
-    try{resp=await Promise.race([timeout,fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+prov.apiKey.trim()},body:JSON.stringify(body)})])}
-    catch(e){throw new Error(e.name==='AbortError'?(isAr()?'انتهت المهلة':'timeout'):(isAr()?'تعذّر الوصول (شبكة/CORS)':'unreachable (network/CORS)'))}
+    let resp=null;
+    for(let attempt=0;;attempt++){
+      try{resp=await Promise.race([timeout,fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+prov.apiKey.trim()},body:JSON.stringify(body)})])}
+      catch(e){throw new Error(e.name==='AbortError'?(isAr()?'انتهت المهلة':'timeout'):(isAr()?'تعذّر الوصول (شبكة/CORS)':'unreachable (network/CORS)'))}
+      if(resp.status!==503)break;
+      let raw='';try{raw=await resp.text()}catch(e){}
+      const queueFull=/LX-503-QUEUE/i.test(raw)||/admission queue is full/i.test(raw)||/service is busy/i.test(raw);
+      if(queueFull&&attempt<RETRY_DELAYS.length){
+        if(typeof onRetry==='function')try{onRetry(attempt,model,prov)}catch(e){}
+        await new Promise(r=>setTimeout(r,RETRY_DELAYS[attempt]));
+        continue;
+      }
+      throw new Error(isAr()?'الخدمة مشغولة دلوقتي (طابور الانتظار مليان) — جرّب تاني بعد لحظة':'service busy (admission queue full) — try again in a moment');
+    }
     if(resp.status===429)cooldowns[prov.id+'::'+model]=Date.now()+60000;
     if(!resp.ok)throw new Error(await readErr(resp));
     const data=await resp.json();
@@ -2075,6 +2093,7 @@ function renderProvList(){
       ${pr.note?`<div class="ag-prov-st" style="opacity:.72">${esc(pr.note)}</div>`:''}
       <input type="text" data-pf="baseUrl" value="${esc(pr.baseUrl)}" placeholder="Base URL" dir="ltr" spellcheck="false" autocapitalize="off">
       <input type="text" data-pf="models" value="${esc(pr.models||'auto')}" placeholder="models: a, b" dir="ltr" spellcheck="false" autocapitalize="off">
+      ${Array.isArray(pr.modelOptions)&&pr.modelOptions.length?`<select data-pf="modelPick" class="ag-prov-sel" dir="ltr" aria-label="Model">${pr.modelOptions.map(m=>`<option value="${esc(m)}"${String(pr.models||'').split(',')[0].trim()===m?' selected':''}>${esc(m)}</option>`).join('')}</select>`:''}
       ${isProxy?'':`<input type="password" data-pf="apiKey" value="${esc(pr.apiKey||'')}" placeholder="${ar?'الصق مفتاح API':'Paste API key'}" dir="ltr" autocomplete="off" spellcheck="false">`}
       <div class="ag-prov-row">
         <button type="button" class="ag-prov-mv" data-ptest="${i}">${ar?'اختبار':'Test'}</button>
@@ -2109,7 +2128,20 @@ $('agProvList').onclick=async e=>{
     catch(err){setProvSt(i,'err','⚠ '+err.message)}
   }
 };
-$('agProvList').onchange=e=>{if(e.target.dataset.pf==='enabled'){syncDraftFromDom();renderProvList();persistDraft()}};
+$('agProvList').onchange=e=>{
+  if(e.target.dataset.pf==='enabled'){syncDraftFromDom();renderProvList();persistDraft();return}
+  if(e.target.dataset.pf==='modelPick'){
+    syncDraftFromDom();
+    const row=e.target.closest('[data-pi]'),i=row?+row.dataset.pi:-1;
+    if(i>=0&&draftProvs[i]){draftProvs[i].models=e.target.value;renderProvList();persistDraft()}
+  }
+};
+onRetry=(n)=>{
+  try{
+    const w=document.querySelector('#agMsgs .ag-m.a:last-child');
+    if(w)w.textContent=(isAr()?'الخدمة مشغولة — بحاول تاني':'Service busy — retrying')+' ('+(n+1)+'/'+RETRY_DELAYS.length+')';
+  }catch(e){}
+};
 $('agCfgBtn').onclick=()=>{draftProvs=JSON.parse(JSON.stringify(getCfg().providers||DEF_PROVIDERS()));renderProvList();$('agCfg').classList.toggle('on')};
 $('agSaveCfg').onclick=()=>{syncDraftFromDom();persistDraft();$('agCfgMsg').textContent=isAr()?'تم الحفظ ✓ المفاتيح في متصفحك بس':'Saved ✓ keys stay in this browser'};
 $('agClearKeys').onclick=()=>{if(!confirm(isAr()?'مسح كل المفاتيح من المتصفح؟':'Remove all API keys from this browser?'))return;syncDraftFromDom();draftProvs.forEach(p=>p.apiKey='');persistDraft();renderProvList();$('agCfgMsg').textContent=isAr()?'تم مسح المفاتيح':'Keys removed'};
