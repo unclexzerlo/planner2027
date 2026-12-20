@@ -1460,7 +1460,7 @@ function saveS(S){
 const BAKED_KEY='sk-0zTBXuN8hdBnKniSLn3bwqHKivfB7g7KlKaHoqbGFEH3khaH';
 const BANSOS_MODELS=['deepseek-v4.1-flash-1017','deepseek-v4.1-flash-1214','gemini-4-carbon','gemini-4-neon','gpt-6.3-astra','gpt-6.2-sol','claude-fable-5.2','claude-opus-5.5','qwen4-max','kimi-k3.1-pro','glm-5.4','minimax-m4'];
 const PROV_CATALOG={
-  pollinations:{name:'Free (no key)',baseUrl:'https://text.pollinations.ai/openai',models:'openai-fast',keyUrl:'https://pollinations.ai',note:'Works right now with no key. One reply every 45 seconds.',noKey:true,noTools:true,noSystem:true},
+  pollinations:{name:'Free (no key)',baseUrl:'https://text.pollinations.ai/openai',models:'openai-fast,openai-large,gemini,mistral',keyUrl:'https://pollinations.ai',note:'Works right now with no key. One reply every 45 seconds. Falls back to another free model for Arabic.',noKey:true,noTools:true,noSystem:true},
   proxy:{name:'Planner Cloud (Gemini)',baseUrl:'',models:'gemini-3.8-flash, gemini-helium',keyUrl:'',note:'Background mode: not connected yet. Once it is, this needs no key.',kind:'proxy',enabled:false},
   gemini:{name:'Google Gemini',baseUrl:'https://generativelanguage.googleapis.com/v1beta/openai',models:'gemini-3.8-flash, gemini-helium, gemini-3.5-flash-lite',keyUrl:'https://aistudio.google.com/apikey',note:'AI Studio key (free tier works).'},
   tokenrouter:{name:'TokenRouter',baseUrl:'https://api.tokenrouter.com/v1',models:'deepseek/deepseek-v4.1-flash-1214-free',keyUrl:'https://www.tokenrouter.com',note:'OpenAI-compatible gateway. Free model listed.'},
