@@ -1844,7 +1844,7 @@ async function callOneModel(prov,model,messages){
     lastUsedInfo=`${prov.name} / ${model} (${Math.round(performance.now()-t0)}ms)`;
     return data;
   }
-  const url=safeBase(prov.baseUrl)+'/chat/completions';
+  let _b=safeBase(prov.baseUrl);const url=/\/(openai|chat\/completions)$/i.test(_b)?_b:_b+'/chat/completions';
   const msgs=prov.noSystem?[].concat(messages||[]).filter(m=>m&&m.role!=='system').slice(-1):messages;
   const body={model,messages:msgs,stream:false};
   if(!prov.noTools)body.temperature=0.4;
