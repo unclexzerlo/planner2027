@@ -1830,19 +1830,32 @@ async function callProxy(prov,model,messages){
   if(!raw||raw.indexOf('__')===0)throw new Error(isAr()?'الخادم السحابي غير مضبوط بعد':'the cloud proxy is not set up yet');
   const url=safeBase(raw);
   const payload={model:model||'gemini-3.8-flash',messages};
-  let data=null,httpFail='';
-  try{
-    const r=await Promise.race([
-      fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),redirect:'follow'}),
-      new Promise((_,rej)=>setTimeout(()=>rej(Object.assign(new Error('timeout'),{name:'AbortError'})),45000))
-    ]);
+  let data=null,httpFail='',r=null;
+  // One quick retry: the first request after the tab has been idle can fail
+  // on the network alone, and a second try almost always goes through.
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      r=await Promise.race([
+        fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),redirect:'follow'}),
+        new Promise((_,rej)=>setTimeout(()=>rej(Object.assign(new Error('timeout'),{name:'AbortError'})),45000))
+      ]);
+      httpFail='';break;
+    }catch(e){
+      r=null;
+      httpFail=e.name==='AbortError'?(isAr()?'انتهت المهلة':'timeout'):(isAr()?'تعذّر الوصول للخادم (شبكة/CORS)':'proxy unreachable (network/CORS)');
+      if(e.name==='AbortError')break;
+      if(attempt===0)await new Promise(x=>setTimeout(x,900));
+    }
+  }
+  if(r){
     if(!r.ok){httpFail=await readErr(r)}
     else{
       const txt=await r.text();
       try{data=JSON.parse(txt)}catch(e){httpFail=(isAr()?'رد غير صالح من الخادم: ':'bad response from the proxy: ')+String(txt).slice(0,140)}
     }
-  }catch(e){httpFail=e.name==='AbortError'?(isAr()?'انتهت المهلة':'timeout'):(isAr()?'تعذّر الوصول للخادم (شبكة/CORS)':'proxy unreachable (network/CORS)')}
-  if(!data){try{data=await proxyJsonp(url,payload)}catch(e){throw new Error(httpFail||e.message)}}
+  }
+  if(!data&&prov.kind!=='proxy'){try{data=await proxyJsonp(url,payload)}catch(e){throw new Error(httpFail||e.message)}}
+  else if(!data&&httpFail){throw new Error(httpFail)}
   if(data&&data.error){const m=(data.error&&(data.error.message||data.error.type))||'';throw new Error((isAr()?'الخادم: ':'proxy: ')+(m||JSON.stringify(data.error).slice(0,120)))}
   if(!data||!data.choices)throw new Error(isAr()?'رد غير متوقع من الخادم':'unexpected proxy response');
   return data;
