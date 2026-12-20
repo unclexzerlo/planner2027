@@ -1513,12 +1513,15 @@ const NVIDIA_MODELS=['nvidia/nemotron-3-ultra-550b-a55b','moonshotai/kimi-k3.1-p
 const UNO_MODELS=['gpt-6:free','gemini-3.6-flash:free','claude-haiku-5-5:free','gpt-4.1:free','glm-4.5-flash:free','mercury-3:free'];
 const PROV_CATALOG={
   proxy:{name:'Planner Cloud (no key)',baseUrl:'https://planner-proxy.unclexzerlo.workers.dev/chat/completions',models:'deepseek-v4.1-flash-1017',keyUrl:'',note:'Works right now with no key. Runs through your own Cloudflare Worker, so the key stays server-side.',kind:'proxy',enabled:true,modelOptions:BANSOS_MODELS},
+  freeai:{name:'Free.ai (no key)',baseUrl:'https://api.free.ai/v1',models:'auto',noKey:true,noTools:true,keyUrl:'',note:'مجاني من غير مفتاح ولا حساب. Qwen4 35B. الرد بياخد ١-٣ ثانية.',modelOptions:['auto','auto-reasoning','auto-coding']},
+  gemini:{name:'Google Gemini (free key)',baseUrl:'https://generativelanguage.googleapis.com/v1beta/openai',models:'gemini-3.5-flash-lite',keyUrl:'https://aistudio.google.com/apikey',note:'مجاني من غير كارت وأحسن عربي في القايمة. اعمل مفتاح من aistudio.google.com/apikey والصقه هنا.',modelOptions:['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3-flash-preview','gemini-3.8-flash','gemma-4-31b-it']},
+  groq:{name:'Groq (free key)',baseUrl:'https://api.groq.com/openai/v1',models:'qwen/qwen3.8-27b',keyUrl:'https://console.groq.com/keys',note:'مجاني من غير كارت: ٣٠ طلب/دقيقة و١٠٠٠ في اليوم. أسرع رد.',modelOptions:['qwen/qwen3.8-27b','openai/gpt-oss-120b']},
   bansos:{name:'Bansos (JarvisAI)',baseUrl:'https://bansos.gratis/v1',models:'deepseek-v4.1-flash-1017',keyUrl:'https://jarvisai.to',note:'Free tier 20 requests/min. Paste your key in settings. Needs the cloud proxy: this host blocks browser calls.',modelOptions:BANSOS_MODELS},
   nvidia:{name:'Nvidia (free tier)',baseUrl:'https://planner-proxy.unclexzerlo.workers.dev/nvidia',models:'nvidia/nemotron-3-ultra-550b-a55b',keyUrl:'https://build.nvidia.com/settings',note:'مجاني للتجربة من غير كارت: اعمل حساب على build.nvidia.com والصق مفتاح nvapi- هنا. Free trial, no card.',kind:'relay',modelOptions:NVIDIA_MODELS},
   unorouter:{name:'UnoRouter (free models)',baseUrl:'https://api.unorouter.com/v1',models:'gpt-6:free',keyUrl:'https://unorouter.com',note:'موديلات :free ببلاش، طلب واحد في الدقيقة لكل موديل. سجل بجوجل والصق المفتاح. Free models, no card.',modelOptions:UNO_MODELS},
   tokenrouter:{name:'TokenRouter',baseUrl:'https://api.tokenrouter.com/v1',models:'deepseek/deepseek-v4.1-flash-1214-free',keyUrl:'https://www.tokenrouter.com',note:'OpenAI-compatible gateway. Free model listed.'}
 };
-const PROV_ORDER=['proxy','nvidia','unorouter','bansos','tokenrouter'];
+const PROV_ORDER=['proxy','freeai','gemini','groq','nvidia','unorouter','bansos','tokenrouter'];
 const CFG_SCHEMA=3;
 const DEF_PROVIDERS=()=>PROV_ORDER.map(id=>({id,...PROV_CATALOG[id],apiKey:'',enabled:true}));
 function provReady(p){return !!(p&&p.enabled&&((p.kind==='proxy')||p.noKey||(p.apiKey&&String(p.apiKey).trim())))}
