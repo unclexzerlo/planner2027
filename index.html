@@ -1460,16 +1460,17 @@ function saveS(S){
 const BAKED_KEY='sk-0zTBXuN8hdBnKniSLn3bwqHKivfB7g7KlKaHoqbGFEH3khaH';
 const BANSOS_MODELS=['deepseek-v4.1-flash-1017','deepseek-v4.1-flash-1214','gemini-4-carbon','gemini-4-neon','gpt-6.3-astra','gpt-6.2-sol','claude-fable-5.2','claude-opus-5.5','qwen4-max','kimi-k3.1-pro','glm-5.4','minimax-m4'];
 const PROV_CATALOG={
+  pollinations:{name:'Free (no key)',baseUrl:'https://text.pollinations.ai/openai',models:'openai-fast',keyUrl:'https://pollinations.ai',note:'Works right now with no key. One reply every 45 seconds.',noKey:true,noTools:true},
   proxy:{name:'Planner Cloud (Gemini)',baseUrl:'',models:'gemini-3.8-flash, gemini-helium',keyUrl:'',note:'Background mode: not connected yet. Once it is, this needs no key.',kind:'proxy',enabled:false},
   gemini:{name:'Google Gemini',baseUrl:'https://generativelanguage.googleapis.com/v1beta/openai',models:'gemini-3.8-flash, gemini-helium, gemini-3.5-flash-lite',keyUrl:'https://aistudio.google.com/apikey',note:'AI Studio key (free tier works).'},
   tokenrouter:{name:'TokenRouter',baseUrl:'https://api.tokenrouter.com/v1',models:'deepseek/deepseek-v4.1-flash-1214-free',keyUrl:'https://www.tokenrouter.com',note:'OpenAI-compatible gateway. Free model listed.'},
   deepseek:{name:'DeepSeek',baseUrl:'https://api.deepseek.com',models:'deepseek-flash, deepseek-v4-pro',keyUrl:'https://platform.deepseek.com/api_keys',note:'Direct DeepSeek API.'},
   jarvisai:{name:'JarvisAI',baseUrl:'https://jarvisai.to/v1',models:'auto',keyUrl:'',note:''},
   freemodel:{name:'FreeModel',baseUrl:'https://api.freemodel.dev/v1',models:'auto',keyUrl:'',note:''},
-  bansos:{name:'Bansos (JarvisAI)',baseUrl:'https://bansos.gratis/v1',models:'deepseek-v4.1-flash-1017',keyUrl:'https://jarvisai.to',note:'Default backend. Free tier, 20 requests/min.',bakedKey:BAKED_KEY,modelOptions:BANSOS_MODELS}
+  bansos:{name:'Bansos (JarvisAI)',baseUrl:'https://bansos.gratis/v1',models:'deepseek-v4.1-flash-1017',keyUrl:'https://jarvisai.to',note:'Free tier 20 requests/min. Needs the cloud proxy: this host blocks browser calls.',bakedKey:BAKED_KEY,modelOptions:BANSOS_MODELS}
 };
-const DEF_PROVIDERS=()=>['bansos','tokenrouter','gemini','deepseek','proxy','jarvisai','freemodel'].map(id=>({id,...PROV_CATALOG[id],apiKey:PROV_CATALOG[id].bakedKey||'',enabled:PROV_CATALOG[id].enabled!==false}));
-function provReady(p){return !!(p&&p.enabled&&((p.kind==='proxy')||(p.apiKey&&String(p.apiKey).trim())))}
+const DEF_PROVIDERS=()=>['pollinations','bansos','tokenrouter','gemini','deepseek','proxy','jarvisai','freemodel'].map(id=>({id,...PROV_CATALOG[id],apiKey:PROV_CATALOG[id].bakedKey||'',enabled:PROV_CATALOG[id].enabled!==false}));
+function provReady(p){return !!(p&&p.enabled&&((p.kind==='proxy')||p.noKey||(p.apiKey&&String(p.apiKey).trim())))}
 function migrateProviders(list){
   const out=(Array.isArray(list)?list:[]).map(x=>{
     const p={...x};p.models=p.models||p.model||'auto';
@@ -1483,7 +1484,7 @@ function migrateProviders(list){
     }
     return p;
   });
-  const missing=['bansos','tokenrouter','gemini','deepseek','proxy'].filter(id=>!out.some(p=>p.id===id));
+  const missing=['pollinations','bansos','tokenrouter','gemini','deepseek','proxy'].filter(id=>!out.some(p=>p.id===id));
   out.unshift(...missing.map(id=>({id,...PROV_CATALOG[id],apiKey:PROV_CATALOG[id].bakedKey||'',enabled:PROV_CATALOG[id].enabled!==false})));
   return out;
 }
@@ -1845,7 +1846,7 @@ async function callOneModel(prov,model,messages){
   }
   const url=safeBase(prov.baseUrl)+'/chat/completions';
   const body={model,messages,stream:false,temperature:0.4};
-  if(Array.isArray(TOOLS)&&TOOLS.length){body.tools=TOOLS;body.tool_choice='auto'}
+  if(Array.isArray(TOOLS)&&TOOLS.length&&!prov.noTools){body.tools=TOOLS;body.tool_choice='auto'}
   let tmr;const timeout=new Promise((_,rej)=>{tmr=setTimeout(()=>rej(Object.assign(new Error(isAr()?'انتهت المهلة':'timeout'),{name:'AbortError'})),30000)});
   try{
     let resp=null;
@@ -1863,6 +1864,9 @@ async function callOneModel(prov,model,messages){
       throw new Error(isAr()?'الخدمة مشغولة دلوقتي (طابور الانتظار مليان) — جرّب تاني بعد لحظة':'service busy (admission queue full) — try again in a moment');
     }
     if(resp.status===429)cooldowns[prov.id+'::'+model]=Date.now()+60000;
+    if(resp.status===402){let raw='';try{raw=await resp.text()}catch(e){}
+      if(/FREE_LIMIT|Free limit reached/i.test(raw))throw new Error(isAr()?'الخدمة المجانية بتسمح برد واحد كل 45 ثانية — استنى شوية وجرّب تاني':'free tier allows one reply every 45 seconds — wait a moment and try again');
+      throw new Error(httpErrText(402,raw));}
     if(!resp.ok)throw new Error(await readErr(resp));
     const data=await resp.json();
     if(!data||!data.choices)throw new Error(isAr()?'رد غير متوقع':'unexpected response');
@@ -2079,14 +2083,14 @@ function renderProvList(){
   }
   $('agProvList').innerHTML=draftProvs.map((pr,i)=>{
     const isProxy=pr.kind==='proxy';
-    const cfgd=isProxy?!!pr.baseUrl:!!(pr.apiKey&&pr.apiKey.trim());
+    const cfgd=isProxy?!!pr.baseUrl:(pr.noKey?true:!!(pr.apiKey&&pr.apiKey.trim()));
     return `
     <div class="ag-prov${pr.enabled?'':' off'}" data-pi="${i}">
       <div class="ag-prov-hd">
         <span class="ag-prov-rk">${i+1}</span>
         <input type="checkbox" data-pf="enabled" ${pr.enabled?'checked':''} style="width:15px;height:15px;accent-color:var(--acc)">
         <b>${esc(pr.name)}</b>
-        <span class="ag-prov-key${cfgd?' ok':''}">${isProxy?(ar?'بدون مفتاح':'no key'):(cfgd?(ar?'✓ مفتاح محفوظ':'✓ key set'):(ar?'بدون مفتاح':'no key'))}</span>
+        <span class="ag-prov-key${cfgd?' ok':''}">${(isProxy||pr.noKey)?(ar?'بدون مفتاح':'no key'):(cfgd?(ar?'✓ مفتاح محفوظ':'✓ key set'):(ar?'بدون مفتاح':'no key'))}</span>
         <button type="button" class="ag-prov-mv" data-pmv="-1" ${i===0?'disabled':''} title="Up">↑</button>
         <button type="button" class="ag-prov-mv" data-pmv="1" ${i===draftProvs.length-1?'disabled':''} title="Down">↓</button>
       </div>
@@ -2094,7 +2098,7 @@ function renderProvList(){
       <input type="text" data-pf="baseUrl" value="${esc(pr.baseUrl)}" placeholder="Base URL" dir="ltr" spellcheck="false" autocapitalize="off">
       <input type="text" data-pf="models" value="${esc(pr.models||'auto')}" placeholder="models: a, b" dir="ltr" spellcheck="false" autocapitalize="off">
       ${Array.isArray(pr.modelOptions)&&pr.modelOptions.length?`<select data-pf="modelPick" class="ag-prov-sel" dir="ltr" aria-label="Model">${pr.modelOptions.map(m=>`<option value="${esc(m)}"${String(pr.models||'').split(',')[0].trim()===m?' selected':''}>${esc(m)}</option>`).join('')}</select>`:''}
-      ${isProxy?'':`<input type="password" data-pf="apiKey" value="${esc(pr.apiKey||'')}" placeholder="${ar?'الصق مفتاح API':'Paste API key'}" dir="ltr" autocomplete="off" spellcheck="false">`}
+      ${(isProxy||pr.noKey)?'':`<input type="password" data-pf="apiKey" value="${esc(pr.apiKey||'')}" placeholder="${ar?'الصق مفتاح API':'Paste API key'}" dir="ltr" autocomplete="off" spellcheck="false">`}
       <div class="ag-prov-row">
         <button type="button" class="ag-prov-mv" data-ptest="${i}">${ar?'اختبار':'Test'}</button>
         ${isProxy?'':`<button type="button" class="ag-prov-mv" data-pfetch="${i}">${ar?'جلب النماذج':'Fetch models'}</button>`}
@@ -2112,7 +2116,7 @@ $('agProvList').onclick=async e=>{
   const pt=e.target.closest('[data-ptest]');
   if(pt){
     syncDraftFromDom();const i=+pt.dataset.ptest,pr=draftProvs[i];
-    if(pr.kind!=='proxy'&&!(pr.apiKey&&pr.apiKey.trim())){setProvSt(i,'err',isAr()?'الصق المفتاح الأول':'paste the key first');return}
+    if(pr.kind!=='proxy'&&!pr.noKey&&!(pr.apiKey&&pr.apiKey.trim())){setProvSt(i,'err',isAr()?'الصق المفتاح الأول':'paste the key first');return}
     const mdl=(String(pr.models||'').split(',')[0]||'').trim()||'auto';
     setProvSt(i,'',isAr()?'جاري الاختبار…':'testing…');
     try{await callOneModel(pr,mdl,[{role:'user',content:'Reply with the single word OK.'}]);setProvSt(i,'ok','✓ '+(isAr()?'يعمل':'works')+' · '+mdl)}
