@@ -535,7 +535,8 @@ pMorning:['Morning','الصبح'],pAfternoon:['Afternoon','بعد الضهر'],p
 mins:['{n} min','{n} دقيقة'],repeats:['repeats','بيتكرر'],flexible:['flexible','مرن'],anytime:['anytime','أي وقت'],
 blank:['A blank page. Tell me your day above and it fills itself in.','صفحة فاضية. احكيلي عن يومك فوق وهي هتتملي لوحدها.'],
 movedTom:['Moved to tomorrow. Your day fits again.','اتنقلت لبكرة. يومك رجع مظبوط.'],noSlip:['Nothing slipped. You\'re on track.','مفيش حاجة فاتت. ماشية تمام.'],shifted:['{n} moved to tomorrow','{n} اتنقلوا لبكرة'],
-needClaude:['Open this page in Claude to use AI','افتحي الصفحة دي جوه Claude عشان تستخدمي الذكاء الاصطناعي'],planned:['Planned ✓ {n} added, to-dos given times','اترتب ✓ اتضاف {n}، والمهام خدت مواعيد'],planFail:['Couldn\'t plan just now','معرفتش أرتب دلوقتي'],
+needClaude:['Open this page in Claude to use AI','افتحي الصفحة دي جوه Claude عشان تستخدمي الذكاء الاصطناعي'],
+coachNoProvider:['No provider is ready. Open ⚙ and make sure Planner Cloud (no key) is on.','مفيش مزوّد جاهز. افتح ⚙ وتأكد إن Planner Cloud (بدون مفتاح) شغال.'],planned:['Planned ✓ {n} added, to-dos given times','اترتب ✓ اتضاف {n}، والمهام خدت مواعيد'],planFail:['Couldn\'t plan just now','معرفتش أرتب دلوقتي'],
 added:['Added to your day ✓ {n}, all in place.','اتضافوا ليومك ✓ {n}، كل حاجة في مكانها.'],
 wRings:['Day rings','حلقات اليوم'],dayPlan:['Day plan','خطة اليوم'],water:['Water','المية'],habits:['Habits','العادات'],
 tapGlass:['tap the glass','دوسي على الكوباية'],ofGlasses:['{a} of {b} glasses','{a} من {b} كوبايات'],glowing:['Goal done. You\'re glowing.','خلصتي الهدف. منورة.'],waterDone:['Water goal done! 💧','هدف المية خلص! 💧'],
@@ -561,7 +562,7 @@ notesIdeas:['Notes & ideas','ملاحظات وأفكار'],noNotes:['No notes ye
 kEvent:['event','موعد'],kTask:['task','مهمة'],kNote:['note','ملاحظة'],
 voiceWhere:['Voice works in Chrome or the Claude app. Type it here for now','الصوت بيشتغل في كروم أو تطبيق Claude. اكتبيها هنا دلوقتي'],micNo:['Mic not allowed. Typing works too','المايك مش مسموح. الكتابة شغالة برضه'],micBusy:['The mic hiccupped. Tap and try again','المايك علّق. دوسي وجربي تاني'],micTryAgain:['Arabic voice isn\'t available here. Tap again to try','الصوت بالعربي مش متاح هنا. دوسي تاني وجربي'],
 chatAny:['Chat any time','اتكلمي في أي وقت'],coachTitle:['Your coaches, <em>in your pocket.</em>','مدرباتك <em>في جيبك.</em>'],aiNote:['Coaches are AI, not people and not doctors.','المدربين ذكاء اصطناعي، مش أشخاص ومش دكاترة.'],allC:['‹ All','‹ الكل'],aiTag:['AI · not a person','ذكاء اصطناعي · مش إنسان'],
-phChat:['Talk to your coach…','كلمي مدربتك…'],send:['Send','ابعتي'],hiCoach:['Hi {n}! {d} What\'s going on?','أهلاً {n}! {d} إيه الأخبار؟'],addPlan:['+ Add to my plan','+ ضيفيها لخطتي'],coachOffline:['Coaches reply when this page is open in Claude.','المدربين بيردوا لما الصفحة تكون مفتوحة جوه Claude.'],
+phChat:['Talk to your coach…','كلمي مدربتك…'],send:['Send','ابعتي'],hiCoach:['Hi {n}! {d} What\'s going on?','أهلاً {n}! {d} إيه الأخبار؟'],addPlan:['+ Add to my plan','+ ضيفيها لخطتي'],coachOffline:['No provider is ready — open ⚙ so the coach can reply.','مفيش مزوّد جاهز — افتح ⚙ عشان المدرب يرد.'],
 coachOnline:['Coach is connected and replies right here in the page.','مدربك متصل وبيرد هنا في الصفحة.'],busyC:['Give me a minute and ask again.','استني دقيقة واسألي تاني.'],failC:['I couldn\'t answer just now.','معرفتش أرد دلوقتي.'],there:['there','يا جميلة'],
 for2027:['For your 2027','لسنة 2027'],tGoals:['Goals','الأهداف'],tHabits:['Habits','العادات'],tWheel:['Wheel','العجلة'],
 gtWheel:['Your life <em>wheel</em>','عجلة <em>حياتك</em>'],gtHabits:['Tiny habits, <em>big year</em>','عادات صغيرة، <em>سنة كبيرة</em>'],gtGoals:['Your 2027 <em>goals</em>','أهدافك <em>لـ2027</em>'],
@@ -1034,7 +1035,8 @@ function renderCoach(){
  const tt=document.querySelector('#v-coach .title');
  if(tt)tt.innerHTML=coach?esc(GX(CO[coach][1][li()])):t('coachTitle');
  if(!coach){$('cgrid').innerHTML=COACHES.filter(c=>!(M()&&c[0]==='cycle')).map(c=>`<button class="cc" data-c="${c[0]}" style="--c:${c[3]}">${blob(c[3])}<b>${esc(GX(c[1][li()]))}</b><span>${esc(GX(c[2][li()]))}</span></button>`).join('');return}
- const c=CO[coach];$('chHead').innerHTML=blob(c[3],52)+`<span><b>${esc(GX(c[1][li()]))}</b><br><span class="ai">${esc(GX(c[2][li()]))}</span></span>`;
+ const c=CO[coach],inf=(window.__plannerInfo?window.__plannerInfo():null);
+ $('chHead').innerHTML=blob(c[3],52)+`<span><b>${esc(GX(c[1][li()]))}</b><br><span class="ai">${esc(GX(c[2][li()]))}</span><br><span class="ai" id="chProv" style="opacity:.85" dir="ltr">${esc(inf?inf.name+' / '+inf.model:t('coachOffline'))}</span></span>`;
  const ms=S.chats[coach]||[];
  $('msgs').innerHTML=(ms.length?'':`<div class="m a">${esc(t('hiCoach',{n:S.name||t('there'),d:GX(c[2][li()])}))}</div>`)+ms.map((m,i)=>`<div class="m ${m.role==='user'?'u':'a'}">${esc(m.content)}${m.role==='assistant'?`<div><button class="btn" data-plan="${i}">${t('addPlan')}</button></div>`:''}</div>`).join('');
  $('starters').innerHTML=c[5].map(s=>`<button class="chip" data-st="${esc(GX(s[li()]))}">${esc(GX(s[li()]))}</button>`).join('');
@@ -1048,7 +1050,7 @@ let busy=false;
 async function ask(q){
  if(!coach)coach='coach';
  const online=(sample||(window.__plannerReady&&window.__plannerReady()));
- if(!online){toast(t('needClaude'));return}
+ if(!online){toast(t('coachNoProvider'));return}
  if(busy)return;busy=true;
  const c=CO[coach]||COACHES[0],hist=(S.chats[coach]||[]).slice(-16);hist.push({role:'user',content:q});S.chats[coach]=hist;renderCoach();
  const D=day(),ctx=`Their planner today (${today()}): name ${S.name||'unknown'}; focus ${S.focus.join(', ')||'balance'}; life: ${(S.role||[]).map(k=>L['r_'+k][0]).join(', ')||'not said'}; usual week: ${(S.about||'').slice(0,400)||'not said'}; goals: ${AREAS.flatMap(([id])=>(S.goals[id]||[]).filter(g=>!g.sample&&!g.done).map(g=>gtx(g))).slice(0,12).join('; ')||'none yet'}; habits: ${S.habits.map(h=>h.name).join('; ')||'none'}; wakes ${S.wake}, sleeps ${S.bed}; mood ${D.mood!=null?L['mo'+D.mood][0]:'not logged'}; water ${D.water}/${S.water}; moved ${D.moves.reduce((s,x)=>s+x.min,0)} min; today's plan: ${itemsOn(today()).map(i=>(i.t||'')+' '+i.title).join('; ')||'empty'}.`;
@@ -1974,6 +1976,7 @@ async function callApi(messages,logOut){
   e.failures=errs;throw e;
 }
 
+window.__plannerInfo=()=>{try{const p=(getCfg().providers||[]).filter(provReady)[0];if(!p)return null;const m=(String(p.models||'').split(',')[0]||'').trim();return {name:p.name,model:m}}catch(e){return null}};
 window.__plannerReady=()=>{try{return (getCfg().providers||[]).filter(provReady).length>0}catch(e){return false}};
 window.__plannerAsk=async(messages)=>{const d=await callApi(messages);const m=d&&d.choices&&d.choices[0]&&d.choices[0].message;return (m&&m.content)||''};
 function sysPrompt(){
