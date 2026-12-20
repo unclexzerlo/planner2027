@@ -490,6 +490,7 @@ dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(4px)}
 .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(30px);background:var(--on);color:var(--onInk);padding:12px 20px;border-radius:999px;font-weight:600;opacity:0;transition:.3s;z-index:80;pointer-events:none;max-width:90vw;text-align:center}
 .toast.on{opacity:1;transform:translateX(-50%)}
 @media(max-width:860px){.toast{bottom:100px}}
+body:has(#agPanel.on) .toast{bottom:104px;z-index:120}
 </style>
 <dialog id="dlg"><form class="glass mod" id="evForm">
 <h3 id="dlgTitle"></h3>
@@ -753,7 +754,7 @@ let lastWaterF=null;
 
 /* ---------- route ---------- */
 const VIEWS=['today','week','notes','coach','goals','medals','me'];
-function go(v){if(!VIEWS.includes(v))v='today';view=v;document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));document.querySelectorAll('.nav').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);render();scrollTo({top:0});if(v==='week')scrollCal()}
+function go(v){if(!VIEWS.includes(v))v='today';view=v;document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));document.querySelectorAll('.nav').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));try{if(location.hash!=='#'+v)history.replaceState(null,'','#'+v)}catch(e){}render();scrollTo({top:0});if(v==='week')scrollCal()}
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>go(b.dataset.v));
 addEventListener('hashchange',()=>go(location.hash.slice(1)));
 
@@ -765,7 +766,7 @@ function itemsOn(d){const D=day(d);const ev=eventsOn(d).filter(e=>!D.skip[e.id])
 function cycleInfo(d=today()){if(!S.cycleOn||!S.cycleStart)return null;const n=Math.floor((pd(d)-pd(S.cycleStart))/864e5);if(n<0)return null;const Lh=S.cycleLen||28,cd=n%Lh+1;const p=cd<=5?1:cd<=13?2:cd<=16?3:4;return{cd,L:Lh,p,f:[0,0,.3,.5,.75][p],next:ds(addD(pd(S.cycleStart),(Math.floor(n/Lh)+1)*Lh))}}
 
 /* ---------- TODAY ---------- */
-function greet(){const h=new Date().getHours();if(h>=18&&(S.skin==='spell'||S.skin==='spot'))return t('ev_'+S.skin);if(S.skin!=='cherry'&&h<12)return t('hi_'+S.skin);return t(h<12?'gm':h<18?'ga':'ge')}
+function greet(){const h=new Date().getHours();if(h>=18&&(S.skin==='spell'||S.skin==='spot'))return t('ev_'+S.skin);if(h<12&&L['hi_'+S.skin])return t('hi_'+S.skin);return t(h<12?'gm':h<18?'ga':'ge')}
 function renderToday(){
  const now=new Date(),D=day(selDay),isT=selDay===today();
  $('todayDate').textContent=dn(now.getDay())+'، '.replace('،',AR()?'،':',')+now.getDate()+' '+mn(now.getMonth())+(S.word?' · '+t('wordOf',{w:S.word}):'');
@@ -1437,6 +1438,7 @@ const pd=s=>{const[y,m,d]=String(s||today()).split('-').map(Number);return new D
 const toM=t=>{const[h,m]=String(t||'0:0').split(':').map(Number);return h*60+(m||0)};
 const fromM=m=>{m=((m%1440)+1440)%1440;return pad(Math.floor(m/60))+':'+pad(m%60)};
 const isAr=()=>document.documentElement.lang==='ar';
+async function hashPin(pin,salt){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+':'+pin));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){return 'plain:'+pin}}
 
 function getS(){try{return JSON.parse(localStorage.getItem(MAIN_KEY)||'{}')}catch(e){return {}}}
 function saveS(S){
@@ -1542,7 +1544,8 @@ function getOverdue(S){
 }
 
 // ---------- POMODORO + ZEN RAIN NOISE ----------
-const pomo={total:1500,left:1500,running:false,label:'',timer:null};
+const pomo={total:1500,left:1500,running:false,label:'',timer:null,endAt:0};
+function pomoToggle(){pomo.running=!pomo.running;if(pomo.running){pomo.endAt=Date.now()+pomo.left*1000;if(!pomo.timer)pomo.timer=setInterval(pomoTick,1000)}else{pomo.left=Math.max(0,Math.round((pomo.endAt-Date.now())/1000))}}
 let rainCtx=null,rainNode=null;
 function fmtSec(s){s=Math.max(0,Math.floor(s));return pad(Math.floor(s/60))+':'+pad(s%60)}
 function beep(){try{const ctx=new(window.AudioContext||window.webkitAudioContext)();[523,659,784].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;g.gain.value=.07;o.connect(g);g.connect(ctx.destination);o.start(ctx.currentTime+i*.17);o.stop(ctx.currentTime+i*.17+.24)})}catch(e){}}
@@ -1559,36 +1562,64 @@ function toggleRain(){
 }
 function notifyUser(t,b){try{if(getCfg().notif&&'Notification'in window&&Notification.permission==='granted')new Notification(t,{body:b})}catch(e){}}
 function pomoTick(){
-  if(!pomo.running)return;pomo.left--;
+  if(!pomo.running)return;pomo.left=Math.max(0,Math.ceil((pomo.endAt-Date.now())/1000));
   const el=document.getElementById('agPomoVal');if(el)el.textContent=fmtSec(pomo.left);
   const ze=document.getElementById('agZenTime');if(ze)ze.textContent=fmtSec(pomo.left);
   if(pomo.left<=0){
-    pomo.running=false;clearInterval(pomo.timer);pomo.timer=null;beep();
+    pomo.running=false;clearInterval(pomo.timer);pomo.timer=null;pomo.left=0;beep();
     const mins=Math.round(pomo.total/60),S=getS(),D=ensureDaily(S,today());D.focusMin=(D.focusMin||0)+mins;saveS(S);
     notifyUser(isAr()?'انتهت جلسة التركيز!':'Focus finished!',`${mins}m`);
     pomo.left=pomo.total;renderTools();
   }
 }
-function startPomo(m=25,lbl=''){clearInterval(pomo.timer);pomo.total=Math.max(1,+m||25)*60;pomo.left=pomo.total;pomo.label=lbl||'';pomo.running=true;pomo.timer=setInterval(pomoTick,1000);if($('agZenTime'))$('agZenTime').textContent=fmtSec(pomo.left);if($('agZenLbl'))$('agZenLbl').textContent=lbl||'FOCUS MODE';renderTools()}
+function startPomo(m=25,lbl=''){clearInterval(pomo.timer);pomo.total=Math.max(1,+m||25)*60;pomo.left=pomo.total;pomo.endAt=Date.now()+pomo.total*1000;pomo.label=lbl||'';pomo.running=true;pomo.timer=setInterval(pomoTick,1000);if($('agZenTime'))$('agZenTime').textContent=fmtSec(pomo.left);if($('agZenLbl'))$('agZenLbl').textContent=lbl||'FOCUS MODE';renderTools()}
 
 // ---------- EXPORTS ----------
+function icsEsc(v){return String(v||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,')}
+function icsDate(d){return ds(d).replace(/-/g,'')}
+function downloadBlob(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
 function exportIcs(){
-  const S=getS(),lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Planner 2027//EN'];
-  const dm=['SU','MO','TU','WE','TH','FR','SA'];
+  const S=getS(),now=new Date(),stamp=icsDate(now)+'T'+pad(now.getHours())+pad(now.getMinutes())+pad(now.getSeconds());
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Planner 2027//EN','CALSCALE:GREGORIAN'];
+  const dm=['SU','MO','TU','WE','TH','FR','SA'];let n=0;
   for(const e of (S.events||[])){
-    const base=(e.date||e.from||today()).replace(/-/g,''),st=(e.start||'12:00').replace(/:/g,'')+'00',en=fromM(toM(e.start)+(e.dur||60)).replace(/:/g,'')+'00';
-    lines.push('BEGIN:VEVENT','UID:'+(e.id||uid())+'@p27','SUMMARY:'+String(e.title||'Event').replace(/[\r\n;,]/g,' '),'DTSTART:'+base+'T'+st,'DTEND:'+base+'T'+en);
-    if(Array.isArray(e.dow)&&e.dow.length)lines.push('RRULE:FREQ=WEEKLY;BYDAY='+e.dow.map(x=>dm[x]).join(','));
-    lines.push('END:VEVENT');
+    let d0=pd(e.date||e.from||today());
+    if(Array.isArray(e.dow)&&e.dow.length&&!e.date){for(let k=0;k<7&&!e.dow.includes(d0.getDay());k++)d0=addD(d0,1)}
+    const startM=toM(e.start||'12:00'),endTot=startM+(+e.dur||60),d1=addD(d0,Math.floor(endTot/1440));
+    lines.push('BEGIN:VEVENT','UID:'+(e.id||uid())+'@p27','DTSTAMP:'+stamp,'SUMMARY:'+icsEsc(e.title||'Event'),
+      'DTSTART:'+icsDate(d0)+'T'+fromM(startM).replace(':','')+'00','DTEND:'+icsDate(d1)+'T'+fromM(endTot).replace(':','')+'00');
+    if(Array.isArray(e.dow)&&e.dow.length&&!e.date)lines.push('RRULE:FREQ=WEEKLY;BYDAY='+e.dow.map(x=>dm[x]).join(','));
+    lines.push('END:VEVENT');n++;
+  }
+  for(const t of (S.tasks||[])){
+    if(!t.day||t.done)continue;
+    const d0=pd(t.day);
+    lines.push('BEGIN:VTODO','UID:'+(t.id||uid())+'@p27','DTSTAMP:'+stamp,'SUMMARY:'+icsEsc(t.text||'Task'),
+      t.time?'DUE:'+icsDate(d0)+'T'+t.time.replace(':','')+'00':'DUE;VALUE=DATE:'+icsDate(d0),'END:VTODO');n++;
   }
   lines.push('END:VCALENDAR');
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar'}));a.download='planner-2027.ics';a.click();
-  return (S.events||[]).length;
+  downloadBlob(new Blob([lines.join('\r\n')],{type:'text/calendar'}),'planner-2027.ics');
+  return n;
 }
 function exportBackup(){
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(getS(),null,2)],{type:'application/json'}));a.download=`planner-2027-backup-${today()}.json`;a.click();
+  const B=getS();delete B.pin;delete B.pinHash;delete B.pinSalt;downloadBlob(new Blob([JSON.stringify(B,null,2)],{type:'application/json'}),`planner-2027-backup-${today()}.json`);
 }
-function importBackup(f){const r=new FileReader();r.onload=()=>{try{saveS(JSON.parse(r.result));updateStatus();renderTools();renderMem();alert(isAr()?'تم الاستعادة ✓':'Restored ✓')}catch(e){alert(e.message)}};r.readAsText(f)}
+function importBackup(f){
+  const ar=isAr();
+  if(f.size>8*1024*1024){alert(ar?'الملف كبير جداً':'File is too large');return}
+  const r=new FileReader();
+  r.onload=()=>{try{
+    const j=JSON.parse(r.result);
+    if(!j||typeof j!=='object'||Array.isArray(j)||!('events' in j||'tasks' in j||'daily' in j))throw new Error(ar?'ملف نسخة احتياطية غير صالح':'Not a valid planner backup');
+    for(const k of ['events','tasks','notes','habits','supps','recent'])if(j[k]!==undefined&&!Array.isArray(j[k]))j[k]=[];
+    for(const k of ['daily','wheel','goals','chats','seen'])if(j[k]!==undefined&&(typeof j[k]!=='object'||Array.isArray(j[k])||!j[k]))j[k]={};
+    if(!confirm(ar?'سيتم استبدال بياناتك الحالية بالنسخة الاحتياطية. متابعة؟':'This replaces your current data with the backup. Continue?'))return;
+    const cur=getS();delete j.pin;delete j.pinHash;delete j.pinSalt;
+    if(cur.pinHash){j.pinHash=cur.pinHash;j.pinSalt=cur.pinSalt}
+    saveS(j);updateStatus();renderTools();renderMem();alert(ar?'تم الاستعادة ✓':'Restored ✓')
+  }catch(e){alert(e.message)}};
+  r.readAsText(f);
+}
 
 // ---------- PDF ----------
 function buildPdfHtml(title,subtitle,sections){
@@ -1600,7 +1631,7 @@ function buildPdfHtml(title,subtitle,sections){
     return `<section><h2>${esc(s.heading||'')}</h2>${b}</section>`;
   }).join('');
   return `<!DOCTYPE html><html lang="${ar?'ar':'en'}" dir="${dir}"><head><meta charset="utf-8"><title>${esc(title)}</title>
-<style>body{font-family:${font};padding:26px;color:#1f1620;line-height:1.5}header{border-bottom:3px solid #e3123b;padding-bottom:10px;margin-bottom:18px;display:flex;justify-content:space-between}h1{margin:0;color:#3a0614}h2{font-size:16px;color:#3a0614;border-inline-start:4px solid #e3123b;padding-inline-start:8px}.list{list-style:none;padding:0;display:grid;gap:4px}.list li{padding:6px 10px;background:#faf5f7;border-radius:7px;font-size:13px}.done{opacity:.6;text-decoration:line-through}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #e6d2da;padding:6px 8px;text-align:start}th{background:#f7e8ee}.pbar{position:fixed;top:10px;inset-inline-end:10px}.pbar button{background:#e3123b;color:#fff;border:0;border-radius:999px;padding:7px 14px;cursor:pointer}@media print{.pbar{display:none}}</style></head><body><div class="pbar"><button onclick="window.print()">Print / Save PDF</button></div><header><div><h1>${esc(title)}</h1><div>${esc(subtitle)}</div></div><b>${today()}</b></header>${sec}</body></html>`;
+<style>body{font-family:${font};padding:26px;color:#1f1620;line-height:1.5}header{border-bottom:3px solid #e3123b;padding-bottom:10px;margin-bottom:18px;display:flex;justify-content:space-between}h1{margin:0;color:#3a0614}h2{font-size:16px;color:#3a0614;border-inline-start:4px solid #e3123b;padding-inline-start:8px}.list{list-style:none;padding:0;display:grid;gap:4px}.list li{padding:6px 10px;background:#faf5f7;border-radius:7px;font-size:13px}.done{opacity:.6;text-decoration:line-through}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #e6d2da;padding:6px 8px;text-align:start}th{background:#f7e8ee}.pbar{position:fixed;top:10px;inset-inline-end:10px}.pbar button{background:#e3123b;color:#fff;border:0;border-radius:999px;padding:7px 14px;cursor:pointer}@media print{.pbar{display:none}}</style></head><body><div class="pbar"><button onclick="window.print()">Print / Save PDF</button></div><header><div><h1>${esc(title)}</h1><div>${esc(subtitle)}</div></div><b>${today()}</b></header>${sec}<\/body><\/html>`;
 }
 function openPdf(id){const it=pdfStore[id];if(!it)return;const w=window.open('','_blank','width=900,height=720');if(!w){downloadPdfHtml(id);return}w.document.open();w.document.write(it.html);w.document.close();setTimeout(()=>{try{w.print()}catch(e){}},400)}
 function downloadPdfHtml(id){const it=pdfStore[id];if(!it)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([it.html],{type:'text/html'}));a.download=(it.title||'report')+'.html';a.click()}
@@ -1707,25 +1738,26 @@ function execTool(name,args,logOut,pdfOut){
       pdfStore[id]={id,title,html:buildPdfHtml(title,S.name||'',args.sections||buildTemplateSections(S,tpl))};pdfOut.push(id);
       return readOk(ar?`PDF جاهز: ${title}`:`PDF ready: ${title}`,{pdfId:id});
     }
-    if(name==='navigate_to'){location.hash='#'+args.view;return readOk(args.view)}
+    if(name==='navigate_to'){const v=String(args.view||'').replace(/^#/,'');if(!['today','week','notes','coach','goals','medals','me'].includes(v))return err('Unknown view');try{location.hash='#'+v}catch(e){}return readOk(v)}
     return err('Unknown tool');
   }catch(e){return err(e.message)}
 }
 
 // ---------- MULTI-PROVIDER + MULTI-MODEL FALLBACK ----------
+function safeBase(u){u=String(u||'').trim().replace(/\/+$/,'');if(!/^https:\/\//i.test(u)&&!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(u))throw new Error(isAr()?'الرابط لازم يبدأ بـ https://':'Base URL must start with https://');return u}
 async function fetchModelsFor(prov){
-  const url=prov.baseUrl.replace(/\/+$/,'')+'/models';
-  const r=await fetch(url,{headers:{'Authorization':'Bearer '+prov.apiKey.trim()}});
+  const url=safeBase(prov.baseUrl)+'/models';
+  const r=await Promise.race([fetch(url,{headers:{'Authorization':'Bearer '+prov.apiKey.trim()}}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('Timeout')),20000))]);
   if(!r.ok)throw new Error('HTTP '+r.status);
   const j=await r.json();
   return (j.data||j.models||[]).map(x=>x.id||x.name||x).filter(Boolean).slice(0,25);
 }
 async function callOneModel(prov,model,messages){
-  const url=prov.baseUrl.replace(/\/+$/,'')+'/chat/completions';
-  const ctrl=new AbortController(),tmr=setTimeout(()=>ctrl.abort(),25000);
+  const url=safeBase(prov.baseUrl)+'/chat/completions';
+  let tmr;const timeout=new Promise((_,rej)=>{tmr=setTimeout(()=>rej(Object.assign(new Error('Timeout'),{name:'AbortError'})),25000)});
   const t0=performance.now();
   try{
-    const resp=await fetch(url,{method:'POST',signal:ctrl.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+prov.apiKey.trim()},body:JSON.stringify({model,messages,tools:TOOLS,tool_choice:'auto',temperature:0.4})});
+    const resp=await Promise.race([timeout,fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+prov.apiKey.trim()},body:JSON.stringify({model,messages,tools:TOOLS,tool_choice:'auto',temperature:0.4})})]);
     if(resp.status===429){cooldowns[prov.id+'::'+model]=Date.now()+60000;throw new Error('429 Rate limit (60s cooldown)')}
     if(!resp.ok)throw new Error(`HTTP ${resp.status}`);
     const data=await resp.json();
@@ -1735,12 +1767,13 @@ async function callOneModel(prov,model,messages){
 }
 async function callApi(messages,logOut){
   const ready=(getCfg().providers||[]).filter(x=>x.enabled&&x.apiKey&&x.apiKey.trim());
-  const errs=[];let attempts=0;
+  const errs=[];let attempts=0;const deadline=Date.now()+60000;
   for(const prov of ready){
     const models=String(prov.models||'auto').split(',').map(s=>s.trim()).filter(Boolean);
     for(const mdl of models){
       const ck=prov.id+'::'+mdl;
       if(cooldowns[ck]&&Date.now()<cooldowns[ck])continue;
+      if(Date.now()>deadline){errs.push('Timeout');break}
       try{
         const data=await callOneModel(prov,mdl,messages);
         if(attempts>0&&logOut)logOut.push({ok:true,msg:`↩ ${prov.name} / ${mdl}`});
@@ -1785,19 +1818,20 @@ async function runAgent(userText,imgDataUrl){
 }
 
 function runLocalAgent(text){
-  const S=ensureExtras(getS()),ar=isAr(),td=today(),a=[],p=[];
-  if(/^\/pdf|pdf|تقرير/i.test(text)){execTool('generate_pdf',{template:'full'},a,p);return {text:ar?'تقرير PDF جاهز.':'PDF ready.',actions:a,pdfs:p}}
-  if(/^\/focus|تركيز|pomodoro/i.test(text)){execTool('start_focus_timer',{minutes:+(text.match(/\d+/)||[25])[0]},a,p);return {text:ar?'بدأ مؤقت التركيز!':'Focus timer started!',actions:a,pdfs:p}}
+  text=String(text||'').trim();
+  const S=ensureExtras(getS()),ar=isAr(),td=today(),a=[],p=[],sl=text.startsWith('/'),fz=re=>!sl&&re.test(text);
+  if(/^\/pdf\b/i.test(text)||fz(/\bpdf\b|تقرير/i)){execTool('generate_pdf',{template:'full'},a,p);return {text:ar?'تقرير PDF جاهز.':'PDF ready.',actions:a,pdfs:p}}
+  if(/^\/focus\b/i.test(text)||fz(/تركيز|pomodoro/i)){execTool('start_focus_timer',{minutes:+(text.match(/\d+/)||[25])[0]},a,p);return {text:ar?'بدأ مؤقت التركيز!':'Focus timer started!',actions:a,pdfs:p}}
   if(/^\/zen/i.test(text)){$('agZen').classList.add('on');return {text:ar?'تم فتح ساعة الصفر':'Opened Zen focus',actions:a,pdfs:p}}
   if(/^\/ics/i.test(text)){const r=execTool('export_ics',{},a,p);return {text:r.message,actions:a,pdfs:p}}
   if(/^\/models/i.test(text)){$('agCfgBtn').click();return {text:ar?'افتح زر جلب النماذج في الإعدادات':'Use Fetch Models in Settings',actions:a,pdfs:p}}
-  if(/^\/plan|رتّ?ب/i.test(text)){const r=execTool('auto_plan_day',{date:td},a,p);return {text:r.message,actions:a,pdfs:p}}
+  if(/^\/plan\b/i.test(text)||fz(/رتّ?ب/)){const r=execTool('auto_plan_day',{date:td},a,p);return {text:r.message,actions:a,pdfs:p}}
   if(/^\/budget\s+/i.test(text)){const rest=text.replace(/^\/budget\s+/i,''),amt=+(rest.match(/[\d.]+/)||[0])[0],ttl=rest.replace(/[\d.]+/,'').trim()||'Expense';const r=execTool('add_expense',{amount:amt,title:ttl},a,p);return {text:r.message,actions:a,pdfs:p}}
   if(/^\/journal\s+/i.test(text)){const r=execTool('add_journal',{text:text.replace(/^\/journal\s+/i,'')},a,p);return {text:r.message,actions:a,pdfs:p}}
-  if(/^\/template\s+(\w+)/i.test(text)){const r=execTool('apply_template',{name:RegExp.$1.toLowerCase()},a,p);return {text:r.message||r.error,actions:a,pdfs:p}}
-  if(/^\/search\s+|^(ابحث|دور)/i.test(text)){const q=text.replace(/^\/search\s+|^(ابحث عن|ابحث|دور على|دور)\s*/i,'');const r=execTool('search_all',{query:q},a,p);return {text:JSON.stringify(r.results||{}).slice(0,500),actions:a,pdfs:p}}
-  if(/لخّ?ص|summary/i.test(text)){const D=ensureDaily(S,td);return {text:ar?`اليوم: الماء ${D.water}/${S.water||8} · التركيز ${D.focusMin||0}د · المصروفات ${S.expenses.reduce((x,y)=>x+(+y.amount||0),0)}`:`Today: Water ${D.water}/${S.water||8} · Focus ${D.focusMin||0}m`,actions:a,pdfs:p}}
-  if(/متأخر|overdue/i.test(text)){const ov=getOverdue(S);return {text:ov.length?ov.map(x=>'• '+x.title).join('\n'):(ar?'مفيش متأخر!':'No overdue!'),actions:a,pdfs:p}}
+  const tm=text.match(/^\/template\s+(\w+)/i);if(tm){const r=execTool('apply_template',{name:tm[1].toLowerCase()},a,p);return {text:r.message||r.error,actions:a,pdfs:p}}
+  if(/^\/search\s+/i.test(text)||fz(/^(ابحث|دور على|دور)\s/)){const q=text.replace(/^\/search\s+|^(ابحث عن|ابحث|دور على|دور)\s*/i,'');const r=execTool('search_all',{query:q},a,p);return {text:JSON.stringify(r.results||{}).slice(0,500),actions:a,pdfs:p}}
+  if(fz(/لخّ?ص|summary/i)){const D=ensureDaily(S,td);return {text:ar?`اليوم: الماء ${D.water}/${S.water||8} · التركيز ${D.focusMin||0}د · المصروفات ${S.expenses.reduce((x,y)=>x+(+y.amount||0),0)}`:`Today: Water ${D.water}/${S.water||8} · Focus ${D.focusMin||0}m`,actions:a,pdfs:p}}
+  if(fz(/متأخر|overdue/i)){const ov=getOverdue(S);return {text:ov.length?ov.map(x=>'• '+x.title).join('\n'):(ar?'مفيش متأخر!':'No overdue!'),actions:a,pdfs:p}}
   return {text:ar?'اكتب / لعرض الأوامر السريعة، أو أضف مفاتيح API من ⚙ للذكاء الكامل.':'Type / for slash commands, or add API keys in ⚙ for full AI.',actions:a,pdfs:p};
 }
 
@@ -1896,7 +1930,7 @@ function renderTools(){
         <button type="button" class="btn" data-tpl="daily">☀️ Daily PDF</button><button type="button" class="btn" data-tpl="weekly">📅 Weekly PDF</button>
         <button type="button" class="btn" data-tpl="habits">🔁 Habits PDF</button><button type="button" class="btn" data-tpl="monthly">📈 Monthly PDF</button>
         <button type="button" class="btn" id="agExpIcs">📆 .ics</button><button type="button" class="btn" id="agExpJson">⬇ JSON</button>
-        <button type="button" class="btn" id="agImpJsonBtn">⬆ Restore</button><button type="button" class="btn" id="agPinBtn">🔒 ${S.pin?(ar?'إلغاء PIN':'Clear PIN'):(ar?'تعيين PIN':'Set PIN')}</button>
+        <button type="button" class="btn" id="agImpJsonBtn">⬆ Restore</button><button type="button" class="btn" id="agPinBtn">🔒 ${(S.pin||S.pinHash)?(ar?'إلغاء PIN':'Clear PIN'):(ar?'تعيين PIN':'Set PIN')}</button>
       </div>
       <input type="file" id="agImpJson" accept=".json" hidden>
     </div>`;
@@ -2030,7 +2064,7 @@ $('agMsgs').onclick=e=>{
 $('agToolsBody').onclick=e=>{
   if(e.target.id==='agP25'){startPomo(25);return}
   if(e.target.id==='agP50'){startPomo(50);return}
-  if(e.target.id==='agPTog'){pomo.running=!pomo.running;if(pomo.running&&!pomo.timer)pomo.timer=setInterval(pomoTick,1000);renderTools();return}
+  if(e.target.id==='agPTog'){pomoToggle();renderTools();return}
   if(e.target.id==='agZenOpen'){$('agZen').classList.add('on');$('agZenTime').textContent=fmtSec(pomo.left);return}
   const qt=e.target.closest('[data-qtpl]');if(qt){execTool('apply_template',{name:qt.dataset.qtpl},[],[]);renderTools();return}
   const tp=e.target.closest('[data-tpl]');if(tp){const p=[];execTool('generate_pdf',{template:tp.dataset.tpl},[],p);if(p[0])openPdf(p[0]);return}
@@ -2040,8 +2074,10 @@ $('agToolsBody').onclick=e=>{
   if(e.target.id==='agImpJsonBtn'){document.getElementById('agImpJson')?.click();return}
   if(e.target.id==='agPinBtn'){
     const S=getS();
-    if(S.pin){delete S.pin;saveS(S);renderTools();alert('PIN cleared')}
-    else{const np=prompt(isAr()?'أدخل رقم سري PIN جديد:':'Enter new PIN:');if(np){S.pin=String(np).trim();saveS(S);renderTools()}}
+    if(S.pinHash||S.pin){delete S.pin;delete S.pinHash;delete S.pinSalt;saveS(S);renderTools();alert(isAr()?'تم إلغاء PIN':'PIN cleared')}
+    else{const np=String(prompt(isAr()?'أدخل رقم سري PIN جديد (4 أرقام أو أكثر):':'Enter a new PIN (4+ digits):')||'').trim();
+      if(np){if(!/^\d{4,12}$/.test(np)){alert(isAr()?'الـ PIN لازم يكون من 4 إلى 12 رقم':'PIN must be 4 to 12 digits');return}
+        const salt=uid()+uid();hashPin(np,salt).then(h=>{const S2=getS();delete S2.pin;S2.pinSalt=salt;S2.pinHash=h;saveS(S2);renderTools()})}}
   }
 };
 $('agToolsBody').onchange=e=>{
@@ -2052,15 +2088,18 @@ $('agMemBody').onclick=e=>{const d=e.target.closest('[data-memdel]');if(d){const
 
 $('agZenBtn').onclick=()=>{$('agZen').classList.add('on');$('agZenTime').textContent=fmtSec(pomo.left)};
 $('agZenClose').onclick=()=>{$('agZen').classList.remove('on')};
-$('agZenTog').onclick=()=>{pomo.running=!pomo.running;if(pomo.running&&!pomo.timer)pomo.timer=setInterval(pomoTick,1000)};
+$('agZenTog').onclick=()=>pomoToggle();
 $('agZenRain').onclick=e=>{const on=toggleRain();e.target.classList.toggle('pri',on)};
 
 // PIN Lock check on load
-if(getS().pin){$('agLock').classList.add('on')}
-$('agLockForm').onsubmit=e=>{
+if(getS().pin||getS().pinHash){$('agLock').classList.add('on')}
+$('agLockForm').onsubmit=async e=>{
   e.preventDefault();
-  if($('agLockIn').value.trim()===String(getS().pin)){$('agLock').classList.remove('on');$('agLockIn').value=''}
-  else $('agLockErr').textContent=isAr()?'رقم غير صحيح':'Wrong PIN';
+  const S=getS(),v=$('agLockIn').value.trim();let ok=false;
+  if(S.pinHash)ok=(await hashPin(v,S.pinSalt||''))===S.pinHash;
+  else if(S.pin&&v===String(S.pin)){ok=true;const salt=uid()+uid();S.pinSalt=salt;S.pinHash=await hashPin(v,salt);delete S.pin;saveS(S)}
+  if(ok){$('agLock').classList.remove('on');$('agLockIn').value='';$('agLockErr').textContent=''}
+  else{$('agLockErr').textContent=isAr()?'رقم غير صحيح':'Wrong PIN';$('agLockIn').select()}
 };
 
 // Voice recognition
@@ -2079,1272 +2118,5 @@ setInterval(updateStatus,30000);
 updateStatus();renderQuick();renderMsgs();
 })();
 </script>
-
-</body></html>`;
-}
-function openPdf(id){
-  const item=pdfStore[id];if(!item)return;
-  const w=window.open('','_blank','width=920,height=740');
-  if(!w){downloadPdfHtml(id);return}
-  w.document.open();w.document.write(item.html);w.document.close();
-  setTimeout(()=>{try{w.print()}catch(e){}},450);
-}
-function downloadPdfHtml(id){
-  const item=pdfStore[id];if(!item)return;
-  const blob=new Blob([item.html],{type:'text/html;charset=utf-8'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
-  a.download=(item.title||'planner-report').replace(/[^\w\u0600-\u06ff-]+/g,'-')+'.html';
-  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
-}
-function buildTemplateSections(S,template='full'){
-  const ar=isAr(),td=today(),D=ensureDaily(S,td);
-  const secs=[];
-  if(template==='daily'||template==='today'||template==='full'){
-    secs.push({
-      heading:ar?`ملخص اليوم (${td})`:`Today Summary (${td})`,
-      table:{headers:ar?['المؤشر','القيمة']:['Metric','Value'],rows:[
-        [ar?'الاسم':'Name',S.name||'—'],
-        [ar?'الماء':'Water',`${D.water||0} / ${S.water||8}`],
-        [ar?'الرياضة':'Movement',`${(D.moves||[]).reduce((s,x)=>s+x.min,0)} min`],
-        [ar?'التركيز':'Focus',`${D.focusMin||0} min`],
-        [ar?'الخطوات':'Steps',`${D.steps||0} / ${S.steps||8000}`],
-        [ar?'النوم':'Sleep',D.sleep?`${D.sleep.bed} → ${D.sleep.wake}`:'—']
-      ]}
-    });
-    const tdItems=itemsOn(S,td);
-    secs.push({heading:ar?'خطة اليوم والمهام':'Today Schedule & Tasks',items:tdItems.length?tdItems.map(i=>({title:i.title,meta:[i.time,i.cat].filter(Boolean).join(' · '),done:i.done})):[ar?'لا توجد عناصر اليوم':'No items today']});
-  }
-  if(template==='weekly'||template==='full'){
-    const rows=[];
-    for(let i=0;i<7;i++){const d=ds(addD(new Date(),i)),its=itemsOn(S,d);rows.push([d,its.length?its.map(x=>(x.time?x.time+' ':'')+x.title).join(' | '):(ar?'يوم هادئ':'Free')])}
-    secs.push({heading:ar?'جدول الـ 7 أيام القادمة':'7-Day Weekly Schedule',table:{headers:ar?['التاريخ','المواعيد والمهام']:['Date','Events & Tasks'],rows}});
-  }
-  if(template==='habits'||template==='full'){
-    if((S.habits||[]).length){
-      const days=Array.from({length:14},(_,i)=>ds(addD(new Date(),i-13)));
-      const headers=[ar?'العادة':'Habit',...days.map(d=>d.slice(5))];
-      const rows=S.habits.map(h=>[h.name,...days.map(d=>(h.log&&h.log[d])?'✓':'·')]);
-      secs.push({heading:ar?'متتبع العادات (آخر 14 يوم)':'Habit Tracker (Last 14 Days)',table:{headers,rows}});
-    }
-  }
-  if(template==='monthly'||template==='full'){
-    let totWater=0,totSleep=0,sleepN=0,totMove=0,totFocus=0,daysLogged=0;
-    for(let i=0;i<30;i++){
-      const x=(S.daily||{})[ds(addD(new Date(),-i))];if(!x)continue;daysLogged++;
-      totWater+=x.water||0;totFocus+=x.focusMin||0;
-      totMove+=(x.moves||[]).reduce((s,m)=>s+m.min,0);
-      if(x.sleep){totSleep+=((toM(x.sleep.wake)-toM(x.sleep.bed)+1440)%1440)/60;sleepN++}
-    }
-    secs.push({
-      heading:ar?'تقرير الإنجاز الشهري (آخر 30 يوم)':'Monthly Progress Report (Last 30 Days)',
-      table:{headers:ar?['المؤشر','الإجمالي / المتوسط']:['Metric','Total / Avg'],rows:[
-        [ar?'الأيام المسجلة':'Logged days',String(daysLogged)],
-        [ar?'إجمالي الماء':'Total water',`${totWater} ${ar?'كوباية':'glasses'}`],
-        [ar?'متوسط النوم':'Avg sleep',sleepN?(totSleep/sleepN).toFixed(1)+' h':'—'],
-        [ar?'إجمالي الحركة':'Total movement',totMove+' min'],
-        [ar?'إجمالي التركيز':'Total focus',totFocus+' min'],
-        [ar?'المهام المنجزة':'Tasks completed',String((S.stats||{}).done||0)]
-      ]}
-    });
-    const goals=[];for(const a in (S.goals||{}))for(const g of (S.goals[a]||[]))goals.push({title:g.text,meta:`${a} · ${S.wheel?.[a]??5}/10`,done:!!g.done});
-    if(goals.length)secs.push({heading:ar?'أهداف 2027':'2027 Goals',items:goals});
-  }
-  return secs;
-}
-
-// ---------- AGENT TOOLS ----------
-const TOOLS=[
-  {type:'function',function:{name:'get_planner_snapshot',description:'Read full planner state: profile, today/week events & tasks, overdue items, habits, goals, life wheel, notes, daily logs, routines, memory.',parameters:{type:'object',properties:{scope:{type:'string',enum:['summary','full']}}}}},
-  {type:'function',function:{name:'search_all',description:'Search across events, tasks, notes, goals, habits, supplements.',parameters:{type:'object',properties:{query:{type:'string'}},required:['query']}}},
-  {type:'function',function:{name:'add_event',description:'Add a calendar event.',parameters:{type:'object',properties:{title:{type:'string'},date:{type:'string'},start:{type:'string'},dur:{type:'number'},cat:{type:'string',enum:['work','body','study','self','people']},dow:{type:'array',items:{type:'number'}}},required:['title','start']}}},
-  {type:'function',function:{name:'update_event',description:'Update an event by id.',parameters:{type:'object',properties:{id:{type:'string'},title:{type:'string'},date:{type:'string'},start:{type:'string'},dur:{type:'number'},cat:{type:'string'}},required:['id']}}},
-  {type:'function',function:{name:'delete_event',description:'Delete an event by id.',parameters:{type:'object',properties:{id:{type:'string'}},required:['id']}}},
-  {type:'function',function:{name:'add_task',description:'Add a task.',parameters:{type:'object',properties:{text:{type:'string'},day:{type:'string'},time:{type:'string'},cat:{type:'string',enum:['work','body','study','self','people']}},required:['text']}}},
-  {type:'function',function:{name:'update_task',description:'Update or complete a task by id.',parameters:{type:'object',properties:{id:{type:'string'},text:{type:'string'},day:{type:'string'},time:{type:'string'},done:{type:'boolean'}},required:['id']}}},
-  {type:'function',function:{name:'delete_task',description:'Delete a task by id.',parameters:{type:'object',properties:{id:{type:'string'}},required:['id']}}},
-  {type:'function',function:{name:'shift_overdue_tomorrow',description:'Move all overdue/incomplete items from today to tomorrow.',parameters:{type:'object',properties:{}}}},
-  {type:'function',function:{name:'add_note',description:'Save a note.',parameters:{type:'object',properties:{text:{type:'string'}},required:['text']}}},
-  {type:'function',function:{name:'update_note',description:'Update a note by id.',parameters:{type:'object',properties:{id:{type:'string'},text:{type:'string'}},required:['id','text']}}},
-  {type:'function',function:{name:'delete_note',description:'Delete a note by id.',parameters:{type:'object',properties:{id:{type:'string'}},required:['id']}}},
-  {type:'function',function:{name:'add_goal',description:'Add a 2027 goal.',parameters:{type:'object',properties:{area:{type:'string',enum:['body','mind','money','work','love','family','growth','fun','spirit']},text:{type:'string'}},required:['area','text']}}},
-  {type:'function',function:{name:'update_goal',description:'Update/complete a goal by id.',parameters:{type:'object',properties:{id:{type:'string'},text:{type:'string'},done:{type:'boolean'}},required:['id']}}},
-  {type:'function',function:{name:'delete_goal',description:'Delete a goal by id.',parameters:{type:'object',properties:{id:{type:'string'}},required:['id']}}},
-  {type:'function',function:{name:'add_habit',description:'Add a habit.',parameters:{type:'object',properties:{name:{type:'string'},anchor:{type:'string'}},required:['name']}}},
-  {type:'function',function:{name:'toggle_habit',description:'Toggle a habit for a date.',parameters:{type:'object',properties:{id:{type:'string'},date:{type:'string'}},required:['id']}}},
-  {type:'function',function:{name:'log_daily',description:'Log water, movement, steps, mood (0-4), sleep bed/wake, or toggle minimum day.',parameters:{type:'object',properties:{waterAdd:{type:'number'},waterSet:{type:'number'},moveAct:{type:'string'},moveMin:{type:'number'},stepsAdd:{type:'number'},mood:{type:'number'},sleepBed:{type:'string'},sleepWake:{type:'string'},minimum:{type:'boolean'},date:{type:'string'}}}}},
-  {type:'function',function:{name:'update_settings',description:'Update planner settings.',parameters:{type:'object',properties:{name:{type:'string'},word:{type:'string'},wake:{type:'string'},bed:{type:'string'},water:{type:'number'},moveGoal:{type:'number'},steps:{type:'number'},skin:{type:'string',enum:['cherry','orange','spell','spot']},lang:{type:'string',enum:['en','ar']}}}}},
-  {type:'function',function:{name:'auto_plan_day',description:'Schedule untimed tasks into free slots on a date.',parameters:{type:'object',properties:{date:{type:'string'}}}}},
-  {type:'function',function:{name:'remember_fact',description:'Save a persistent preference or habit to long-term agent memory.',parameters:{type:'object',properties:{fact:{type:'string'}},required:['fact']}}},
-  {type:'function',function:{name:'forget_fact',description:'Remove a fact from long-term agent memory by keyword or index.',parameters:{type:'object',properties:{query:{type:'string'}},required:['query']}}},
-  {type:'function',function:{name:'start_focus_timer',description:'Start a Pomodoro focus timer (minutes, optional task label).',parameters:{type:'object',properties:{minutes:{type:'number'},label:{type:'string'}}}}},
-  {type:'function',function:{name:'export_ics',description:'Export calendar events as a downloadable .ics file for Google/Apple Calendar.',parameters:{type:'object',properties:{}}}},
-  {type:'function',function:{name:'navigate_to',description:'Open a planner view.',parameters:{type:'object',properties:{view:{type:'string',enum:['today','week','notes','coach','goals','medals','me']}},required:['view']}}},
-  {type:'function',function:{name:'generate_pdf',description:'Generate a printable PDF report. Templates: daily, weekly, habits, monthly, full. Or pass custom sections.',parameters:{type:'object',properties:{title:{type:'string'},subtitle:{type:'string'},template:{type:'string',enum:['daily','weekly','habits','monthly','full']},sections:{type:'array',items:{type:'object'}}}}}},
-];
-
-function execTool(name,args,logOut,pdfOut){
-  const S=ensureExtras(getS());const ar=isAr();const td=today();
-  const snapBefore=JSON.stringify(S);
-  const mutOk=(msg,data)=>{
-    const uidx='u_'+uid();
-    undoStore[uidx]=snapBefore;
-    logOut.push({ok:true,msg,undoId:uidx});
-    return {ok:true,message:msg,...(data||{})};
-  };
-  const readOk=(msg,data)=>{logOut.push({ok:true,msg});return {ok:true,message:msg,...(data||{})}};
-  const err=msg=>{logOut.push({ok:false,msg});return {ok:false,error:msg}};
-  try{
-    if(name==='get_planner_snapshot'){
-      const D=ensureDaily(S,td);
-      const next7={};for(let i=0;i<7;i++){const d=ds(addD(new Date(),i));next7[d]=itemsOn(S,d)}
-      return {
-        today:td,time:pad(new Date().getHours())+':'+pad(new Date().getMinutes()),
-        profile:{name:S.name,gender:S.gender,word:S.word,wake:S.wake,bed:S.bed,waterGoal:S.water,moveGoal:S.moveGoal,stepGoal:S.steps,skin:S.skin,lang:S.lang},
-        todayStats:{water:D.water,steps:D.steps,mood:D.mood,minimum:D.minimum,sleep:D.sleep,moves:D.moves,focusMin:D.focusMin||0},
-        todayItems:itemsOn(S,td),overdue:getOverdue(S),next7Days:next7,
-        habits:(S.habits||[]).map(h=>({id:h.id,name:h.name,anchor:h.anchor,doneToday:!!(h.log&&h.log[td])})),
-        goals:S.goals||{},wheel:S.wheel||{},memory:S.agMemory||[],
-        notes:(S.notes||[]).slice(0,args?.scope==='full'?50:15)
-      };
-    }
-    if(name==='search_all'){
-      const q=String(args.query||'').trim().toLowerCase();if(!q)return err(ar?'كلمة البحث فارغة':'Empty query');
-      const m=s=>String(s||'').toLowerCase().includes(q);
-      const res={
-        events:(S.events||[]).filter(e=>m(e.title)||m(e.cat)),
-        tasks:(S.tasks||[]).filter(t=>m(t.text)||m(t.cat)),
-        notes:(S.notes||[]).filter(n=>m(n.text)),
-        habits:(S.habits||[]).filter(h=>m(h.name)||m(h.anchor)),
-        goals:Object.entries(S.goals||{}).flatMap(([a,list])=>(list||[]).filter(g=>m(g.text)||m(a)).map(g=>({...g,area:a}))),
-      };
-      const total=res.events.length+res.tasks.length+res.notes.length+res.habits.length+res.goals.length;
-      return readOk(ar?`تم العثور على ${total} نتيجة لـ "${args.query}"`:`Found ${total} matches for "${args.query}"`,{results:res});
-    }
-    if(name==='add_event'){
-      S.events=S.events||[];
-      const ev={id:uid(),title:String(args.title||'—').slice(0,80),start:String(args.start||'12:00').padStart(5,'0'),dur:Math.max(15,Math.min(600,+args.dur||60)),cat:['work','body','study','self','people'].includes(args.cat)?args.cat:'self'};
-      if(Array.isArray(args.dow)&&args.dow.length){ev.dow=args.dow.map(Number).filter(x=>x>=0&&x<7);ev.from=args.date||td}else ev.date=args.date||td;
-      S.events.push(ev);saveS(S);
-      return mutOk(ar?`أُضيف موعد: ${ev.title} (${ev.start})`:`Added event: ${ev.title} (${ev.start})`,{event:ev});
-    }
-    if(name==='update_event'){
-      const ev=(S.events||[]).find(x=>x.id===args.id);if(!ev)return err(ar?'الموعد غير موجود':'Event not found');
-      ['title','date','start','dur','cat'].forEach(k=>{if(args[k]!==undefined)ev[k]=args[k]});
-      saveS(S);return mutOk(ar?`تم تعديل الموعد: ${ev.title}`:`Updated event: ${ev.title}`,{event:ev});
-    }
-    if(name==='delete_event'){
-      const ev=(S.events||[]).find(x=>x.id===args.id);if(!ev)return err(ar?'الموعد غير موجود':'Event not found');
-      S.events=S.events.filter(x=>x.id!==args.id);saveS(S);
-      return mutOk(ar?`تم حذف الموعد: ${ev.title}`:`Deleted event: ${ev.title}`);
-    }
-    if(name==='add_task'){
-      S.tasks=S.tasks||[];
-      const t={id:uid(),text:String(args.text||'—').slice(0,140),day:args.day||td,time:args.time?String(args.time).padStart(5,'0'):'',done:false,cat:['work','body','study','self','people'].includes(args.cat)?args.cat:'self'};
-      S.tasks.push(t);saveS(S);
-      return mutOk(ar?`أُضيفت مهمة: ${t.text}`:`Added task: ${t.text}`,{task:t});
-    }
-    if(name==='update_task'){
-      const t=(S.tasks||[]).find(x=>x.id===args.id);if(!t)return err(ar?'المهمة غير موجودة':'Task not found');
-      ['text','day','time','done'].forEach(k=>{if(args[k]!==undefined)t[k]=args[k]});
-      saveS(S);return mutOk(ar?`تم تحديث المهمة: ${t.text}`:`Updated task: ${t.text}`,{task:t});
-    }
-    if(name==='delete_task'){
-      const t=(S.tasks||[]).find(x=>x.id===args.id);if(!t)return err(ar?'المهمة غير موجودة':'Task not found');
-      S.tasks=S.tasks.filter(x=>x.id!==args.id);saveS(S);
-      return mutOk(ar?`تم حذف المهمة: ${t.text}`:`Deleted task: ${t.text}`);
-    }
-    if(name==='shift_overdue_tomorrow'){
-      const nd=ds(addD(new Date(),1)),ov=getOverdue(S);let n=0;
-      const D=ensureDaily(S,td);
-      for(const it of ov){
-        if(it.kind==='task'){const t=(S.tasks||[]).find(x=>x.id===it.id);if(t){t.day=nd;n++}}
-        else if(it.kind==='event'){const ev=(S.events||[]).find(x=>x.id===it.id);if(ev){if(ev.dow){D.skip[ev.id]=1;S.events.push({id:uid(),title:ev.title,date:nd,start:ev.start,dur:ev.dur,cat:ev.cat})}else ev.date=nd;n++}}
-      }
-      saveS(S);
-      return mutOk(ar?`تم ترحيل ${n} عنصر متأخر إلى الغد`:`Shifted ${n} overdue item(s) to tomorrow`,{count:n});
-    }
-    if(name==='add_note'){
-      S.notes=S.notes||[];const n={id:uid(),text:String(args.text||'').slice(0,1500),ts:Date.now()};
-      S.notes.unshift(n);saveS(S);return mutOk(ar?'تم حفظ الملاحظة':'Note saved',{note:n});
-    }
-    if(name==='update_note'){
-      const n=(S.notes||[]).find(x=>x.id===args.id);if(!n)return err(ar?'الملاحظة غير موجودة':'Note not found');
-      n.text=String(args.text||'').slice(0,1500);saveS(S);return mutOk(ar?'تم تعديل الملاحظة':'Note updated',{note:n});
-    }
-    if(name==='delete_note'){
-      const n=(S.notes||[]).find(x=>x.id===args.id);if(!n)return err(ar?'الملاحظة غير موجودة':'Note not found');
-      S.notes=S.notes.filter(x=>x.id!==args.id);saveS(S);return mutOk(ar?'تم حذف الملاحظة':'Note deleted');
-    }
-    if(name==='add_goal'){
-      S.goals=S.goals||{};const a=args.area||'growth';S.goals[a]=S.goals[a]||[];
-      const g={id:uid(),text:String(args.text||'').slice(0,140),done:false};S.goals[a].push(g);saveS(S);
-      return mutOk(ar?`أُضيف هدف في ${a}: ${g.text}`:`Added goal in ${a}: ${g.text}`,{goal:g});
-    }
-    if(name==='update_goal'){
-      for(const a in (S.goals||{})){const g=(S.goals[a]||[]).find(x=>x.id===args.id);if(g){if(args.text!==undefined)g.text=args.text;if(args.done!==undefined)g.done=!!args.done;saveS(S);return mutOk(ar?`تم تحديث الهدف: ${g.text}`:`Updated goal: ${g.text}`,{goal:g})}}
-      return err(ar?'الهدف غير موجود':'Goal not found');
-    }
-    if(name==='delete_goal'){
-      for(const a in (S.goals||{})){const b=(S.goals[a]||[]).length;S.goals[a]=(S.goals[a]||[]).filter(x=>x.id!==args.id);if(S.goals[a].length<b){saveS(S);return mutOk(ar?'تم حذف الهدف':'Goal deleted')}}
-      return err(ar?'الهدف غير موجود':'Goal not found');
-    }
-    if(name==='add_habit'){
-      S.habits=S.habits||[];const h={id:uid(),name:String(args.name||'').slice(0,100),anchor:String(args.anchor||'').slice(0,80),log:{}};
-      S.habits.push(h);saveS(S);return mutOk(ar?`أُضيفت عادة: ${h.name}`:`Added habit: ${h.name}`,{habit:h});
-    }
-    if(name==='toggle_habit'){
-      const h=(S.habits||[]).find(x=>x.id===args.id);if(!h)return err(ar?'العادة غير موجودة':'Habit not found');
-      const d=args.date||td;h.log=h.log||{};if(h.log[d])delete h.log[d];else h.log[d]=1;saveS(S);
-      return mutOk(ar?`تم تحديث العادة: ${h.name}`:`Toggled habit: ${h.name}`,{done:!!h.log[d]});
-    }
-    if(name==='log_daily'){
-      const D=ensureDaily(S,args.date||td);
-      if(args.waterAdd)D.water=Math.max(0,(D.water||0)+args.waterAdd);
-      if(args.waterSet!==undefined)D.water=Math.max(0,args.waterSet);
-      if(args.moveMin)D.moves.push({act:args.moveAct||'Walk',min:+args.moveMin});
-      if(args.stepsAdd)D.steps=Math.max(0,(D.steps||0)+args.stepsAdd);
-      if(args.mood!==undefined)D.mood=Math.max(0,Math.min(4,+args.mood));
-      if(args.sleepBed&&args.sleepWake)D.sleep={bed:args.sleepBed,wake:args.sleepWake};
-      if(args.minimum!==undefined){D.minimum=!!args.minimum;if(D.minimum){S.stats=S.stats||{};S.stats.minimum=(S.stats.minimum||0)+1}}
-      saveS(S);return mutOk(ar?'تم تسجيل البيانات اليومية':'Daily log updated',{daily:D});
-    }
-    if(name==='update_settings'){
-      ['name','word','wake','bed','water','moveGoal','steps','skin','lang'].forEach(k=>{if(args[k]!==undefined)S[k]=args[k]});
-      saveS(S);if(args.skin)document.documentElement.dataset.skin=args.skin;
-      return mutOk(ar?'تم تحديث الإعدادات':'Settings updated');
-    }
-    if(name==='auto_plan_day'){
-      const d=args.date||td;
-      const busy=itemsOn(S,d).filter(i=>i.time).map(i=>({s:toM(i.time),e:toM(i.time)+(i.dur||45)}));
-      const wake=toM(S.wake||'07:30'),bed=toM(S.bed||'23:00');
-      let cursor=d===td?Math.max(wake,Math.ceil((new Date().getHours()*60+new Date().getMinutes()+15)/30)*30):wake+30;
-      const placed=[];
-      for(const t of (S.tasks||[])){
-        if(t.done||t.day!==d||t.time)continue;
-        while(cursor+45<=bed){
-          if(!busy.some(b=>cursor<b.e&&cursor+45>b.s)){t.time=fromM(cursor);busy.push({s:cursor,e:cursor+45});placed.push(`${t.time} ${t.text}`);cursor+=60;break}
-          cursor+=30;
-        }
-      }
-      saveS(S);return mutOk(ar?`تم جدولة ${placed.length} مهمة تلقائياً`:`Auto-scheduled ${placed.length} task(s)`,{placed});
-    }
-    if(name==='remember_fact'){
-      const f=String(args.fact||'').trim().slice(0,200);if(!f)return err('Empty fact');
-      if(!S.agMemory.includes(f))S.agMemory.push(f);saveS(S);renderMem();
-      return mutOk(ar?`حفظت في الذاكرة: ${f}`:`Saved to memory: ${f}`);
-    }
-    if(name==='forget_fact'){
-      const q=String(args.query||'').toLowerCase();
-      const b=S.agMemory.length;S.agMemory=S.agMemory.filter(x=>!x.toLowerCase().includes(q));
-      if(S.agMemory.length===b)return err(ar?'لم أجد هذا العنصر في الذاكرة':'Not found in memory');
-      saveS(S);renderMem();return mutOk(ar?'تم الحذف من الذاكرة':'Removed from memory');
-    }
-    if(name==='start_focus_timer'){
-      const mins=Math.max(1,Math.min(180,+args.minutes||25));
-      startPomo(mins,args.label||'');
-      return readOk(ar?`بدأ مؤقت التركيز (${mins} دقيقة)`:`Focus timer started (${mins} min)`);
-    }
-    if(name==='export_ics'){
-      const cnt=exportIcs();
-      return readOk(ar?`تم تصدير ${cnt} موعد بصيغة .ics`:`Exported ${cnt} event(s) to .ics`);
-    }
-    if(name==='navigate_to'){
-      if(args.view){location.hash='#'+args.view;return readOk(ar?`تم الانتقال إلى ${args.view}`:`Navigated to ${args.view}`)}
-      return err('Missing view');
-    }
-    if(name==='generate_pdf'){
-      const id='pdf_'+uid();
-      const tpl=args.template||'full';
-      const names={daily:['Daily Plan','خطة اليوم'],weekly:['Weekly Schedule','الجدول الأسبوعي'],habits:['Habit Tracker','متتبع العادات'],monthly:['Monthly Report','التقرير الشهري'],full:['Planner 2027 Report','تقرير Planner 2027']};
-      const title=args.title||(names[tpl]||names.full)[ar?1:0];
-      const subtitle=args.subtitle||(ar?`للمستخدم: ${S.name||'—'}`:`For: ${S.name||'—'}`);
-      const secs=Array.isArray(args.sections)&&args.sections.length?args.sections:buildTemplateSections(S,tpl);
-      pdfStore[id]={id,title,html:buildPdfHtml(title,subtitle,secs)};
-      pdfOut.push(id);
-      return readOk(ar?`تم إنشاء ملف PDF: ${title}`:`PDF ready: ${title}`,{pdfId:id});
-    }
-    return err('Unknown tool: '+name);
-  }catch(e){return err(String(e&&e.message||e))}
-}
-
-// ---------- UI RENDERERS ----------
-function syncPresetHighlight(u){
-  const norm=String(u||'').replace(/\/+$/,'').toLowerCase();
-  document.querySelectorAll('#agPresets [data-url]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.url.replace(/\/+$/,'').toLowerCase()===norm));
-}
-function updateStatus(){
-  const c=getCfg(),st=$('agStat'),tx=$('agStatTxt'),ar=isAr();
-  const ready=(c.providers||[]).filter(x=>x.enabled&&x.apiKey&&x.apiKey.trim());
-  if(ready.length){
-    st.classList.add('ok');
-    const active=lastUsedProvider||ready[0].name;
-    tx.textContent=ar?`${active} (${ready.length} مزوّد بالتسلسل)`:`${active} (${ready.length} active chain)`;
-  }else{
-    st.classList.remove('ok');tx.textContent=ar?'وضع محلي (أضف مفاتيح API من ⚙)':'Local mode (add API keys in ⚙)';
-  }
-  const ov=getOverdue(getS()).length,b=$('agBadge');b.textContent=ov;b.classList.toggle('on',ov>0);
-  $('agTabChat').textContent=ar?'💬 المحادثة':'💬 Chat';
-  $('agTabTools').textContent=ar?'⚡ الأدوات':'⚡ Tools';
-  $('agTabMem').textContent=ar?'🧠 الذاكرة':'🧠 Memory';
-}
-function renderCheckin(){
-  const S=getS(),ar=isAr(),h=new Date().getHours(),ov=getOverdue(S).length;
-  const isEve=h>=19;
-  if(!ov&&h<19&&itemsOn(S,today()).length===0){$('agCheckinSlot').innerHTML='';return}
-  const title=isEve?(ar?'مراجعة المساء 🌙':'Evening Check-in 🌙'):(ar?'موجز اليوم ☀️':'Morning Check-in ☀️');
-  const sub=ov?(ar?`عندك ${ov} مهمة/موعد متأخر`:`${ov} overdue item(s)`):(ar?'يومك جاهز للتنفيذ':'Your day is ready');
-  $('agCheckinSlot').innerHTML=`<div class="ag-checkin"><div><b>${title}</b><span class="muted">${sub}</span></div>${ov?`<button type="button" class="btn pri" id="agShiftNow">${ar?'رحّل لغد':'Shift to tomorrow'}</button>`:`<button type="button" class="btn" id="agPlanNow">${ar?'لخّص':'Summary'}</button>`}</div>`;
-  const sn=document.getElementById('agShiftNow');if(sn)sn.onclick=()=>sendPrompt(ar?'رحّل كل المهام المتأخرة إلى الغد':'Shift all overdue items to tomorrow');
-  const pn=document.getElementById('agPlanNow');if(pn)pn.onclick=()=>sendPrompt(ar?'لخّص يومي':'Summarize today');
-}
-function renderQuick(){
-  const ar=isAr();
-  const qs=ar?['لخّص يومي','المهام المتأخرة','رتّب يومي تلقائياً','شغّل تركيز 25 د','اصنع تقرير PDF','تصدير تقويم .ics']:['Summarize today','Overdue tasks','Auto-plan today','Start 25m focus','Export PDF report','Export .ics'];
-  $('agQuick').innerHTML=qs.map(t=>`<button class="chip" type="button" data-q="${esc(t)}">${esc(t)}</button>`).join('');
-}
-function renderMsgs(){
-  const S=getS(),ar=isAr();
-  renderCheckin();
-  if(!hist.length){
-    const w=ar?`أهلاً ${S.name||'بك'}! أنا الوكيل الذكي الكامل لمخططك — معي ذاكرة طويلة المدى، زر تراجع (Undo) لكل تعديل، مؤقت تركيز، استيراد ملفات، تصدير .ics ونسخ احتياطية، وقوالب PDF جاهزة للطباعة.`:`Hey ${S.name||'there'}! I'm your full Smart Agent — with long-term memory, undo on every action, focus timer, file import, .ics/JSON backup, and printable PDF templates.`;
-    $('agMsgs').innerHTML=`<div class="ag-m a">${esc(w)}</div>`;return;
-  }
-  $('agMsgs').innerHTML=hist.map(m=>{
-    const acts=(m.actions||[]).length?`<div class="ag-acts">${m.actions.map(a=>`<div class="ag-act${a.ok?'':' err'}"><span>${a.ok?'✓':'⚠'} ${esc(a.msg)}</span>${a.undoId&&undoStore[a.undoId]?`<button type="button" class="ag-undo" data-undo="${a.undoId}">${ar?'↶ تراجع':'↶ Undo'}</button>`:''}</div>`).join('')}</div>`:'';
-    const pdfs=(m.pdfs||[]).filter(id=>pdfStore[id]).map(id=>`<div class="ag-pdfbox"><button type="button" class="btn pri" data-pdfopen="${id}">🖨 ${ar?'فتح / طباعة PDF':'Open / Print PDF'}</button><button type="button" class="btn" data-pdfdl="${id}">↓ ${ar?'تحميل':'Download'}</button></div>`).join('');
-    return `<div class="ag-m ${m.role==='user'?'u':'a'}">${esc(m.content)}${acts}${pdfs}</div>`;
-  }).join('');
-  $('agMsgs').scrollTop=1e9;
-}
-
-function renderTools(){
-  const S=ensureExtras(getS()),ar=isAr(),td=today(),cfg=getCfg();
-  // 7-day analytics
-  const wk=Array.from({length:7},(_,i)=>{
-    const d=ds(addD(new Date(),i-6)),x=(S.daily||{})[d]||{};
-    const sh=x.sleep?((toM(x.sleep.wake)-toM(x.sleep.bed)+1440)%1440)/60:0;
-    return {lbl:d.slice(8),w:x.water||0,s:sh,m:(x.moves||[]).reduce((a,b)=>a+b.min,0),f:x.focusMin||0};
-  });
-  const maxW=Math.max(S.water||8,...wk.map(x=>x.w));
-  const avgS=wk.filter(x=>x.s>0).reduce((a,b,_,arr)=>a+b.s/arr.length,0);
-  const totM=wk.reduce((a,b)=>a+b.m,0);
-  const totF=wk.reduce((a,b)=>a+b.f,0);
-  const rState=(ensureDaily(S,td).routines)||{};
-  const routinesHtml=(S.routines||[]).map(r=>`
-    <div style="margin-top:4px"><b style="font-size:12.5px">${esc(Array.isArray(r.name)?r.name[ar?1:0]:r.name)}</b>
-      <div style="display:grid;gap:4px;margin-top:4px">
-        ${r.steps.map(st=>{const done=!!rState[st.id];return `<label class="ag-rstep${done?' ok':''}"><input type="checkbox" data-rst="${st.id}" ${done?'checked':''}><span>${esc(Array.isArray(st.text)?st.text[ar?1:0]:st.text)}</span></label>`}).join('')}
-      </div>
-    </div>`).join('');
-  $('agToolsBody').innerHTML=`
-    <div class="ag-box">
-      <h4>⏱ ${ar?'مؤقت التركيز (Pomodoro)':'Focus Timer (Pomodoro)'}</h4>
-      <div class="ag-pomo" id="agPomoVal">${fmtSec(pomo.left)}</div>
-      <div class="row wrap" style="justify-content:center">
-        <button type="button" class="btn sm pri" id="agP25">25m</button>
-        <button type="button" class="btn sm" id="agP50">50m</button>
-        <button type="button" class="btn sm" id="agPTog">${pomo.running?(ar?'إيقاف مؤقت':'Pause'):(ar?'تشغيل':'Start')}</button>
-        <button type="button" class="btn sm" id="agPRst">${ar?'تصفير':'Reset'}</button>
-      </div>
-    </div>
-    <div class="ag-box">
-      <h4>📊 ${ar?'تحليلات آخر 7 أيام':'Last 7 Days Analytics'}</h4>
-      <div class="ag-mini-stat">
-        <div><b>${avgS?avgS.toFixed(1)+'h':'—'}</b><span>${ar?'متوسط النوم':'Avg sleep'}</span></div>
-        <div><b>${totM}m</b><span>${ar?'الحركة':'Movement'}</span></div>
-        <div><b>${totF}m</b><span>${ar?'التركيز':'Focus'}</span></div>
-      </div>
-      <div class="ag-bars">${wk.map(x=>`<div><i class="wt" style="height:${Math.max(4,x.w/maxW*60)}px" title="${x.w} glasses"></i><span>${x.lbl}</span></div>`).join('')}</div>
-    </div>
-    <div class="ag-box">
-      <h4>📄 ${ar?'قوالب تقارير PDF للطباعة':'Printable PDF Templates'}</h4>
-      <div class="ag-grid2">
-        <button type="button" class="btn" data-tpl="daily">☀️ ${ar?'خطة اليوم':'Daily Plan'}</button>
-        <button type="button" class="btn" data-tpl="weekly">📅 ${ar?'الجدول الأسبوعي':'Weekly Grid'}</button>
-        <button type="button" class="btn" data-tpl="habits">🔁 ${ar?'متتبع العادات':'Habit Tracker'}</button>
-        <button type="button" class="btn" data-tpl="monthly">📈 ${ar?'التقرير الشهري':'Monthly Report'}</button>
-      </div>
-    </div>
-    <div class="ag-box">
-      <h4>✨ ${ar?'الروتينات اليومية':'Daily Routines'}</h4>
-      ${routinesHtml}
-    </div>
-    <div class="ag-box">
-      <h4>💾 ${ar?'النسخ الاحتياطي والتقويم والإشعارات':'Backup, Calendar & Alerts'}</h4>
-      <div class="ag-grid2">
-        <button type="button" class="btn" id="agExpIcs">📆 ${ar?'تصدير .ics':'Export .ics'}</button>
-        <button type="button" class="btn" id="agExpJson">⬇ ${ar?'نسخة JSON':'Export JSON'}</button>
-        <button type="button" class="btn" id="agImpJsonBtn">⬆ ${ar?'استعادة JSON':'Import JSON'}</button>
-        <button type="button" class="btn" id="agNotifBtn">🔔 ${cfg.notif?(ar?'التنبيهات مفعلة':'Alerts ON'):(ar?'تفعيل التنبيهات':'Enable Alerts')}</button>
-      </div>
-      <input type="file" id="agImpJson" accept=".json" hidden>
-    </div>`;
-}
-
-function renderMem(){
-  const S=ensureExtras(getS()),ar=isAr();
-  $('agMemBody').innerHTML=`
-    <div class="ag-box">
-      <h4>🧠 ${ar?'الذاكرة طويلة المدى للوكيل':'Long-Term Agent Memory'}</h4>
-      <p class="muted sm" style="margin:0">${ar?'الأفضليات والقواعد التي تحفظها هنا يتذكرها الوكيل في كل محادثة وتخطيط.':'Preferences saved here are automatically used by the agent in every reply and plan.'}</p>
-      <div style="display:grid;gap:6px">
-        ${(S.agMemory||[]).map((f,i)=>`<div class="ag-memitem"><span>• ${esc(f)}</span><button type="button" class="x" data-memdel="${i}" style="width:26px;height:26px">×</button></div>`).join('')||`<div class="empty">${ar?'لا توجد ذكريات محفوظة بعد.':'No saved memories yet.'}</div>`}
-      </div>
-      <form class="row" id="agMemForm"><input type="text" id="agMemIn" placeholder="${ar?'مثال: مش بحب اجتماعات الصبح':'e.g. No morning meetings'}"><button class="btn pri sm">${ar?'حفظ':'Save'}</button></form>
-    </div>`;
-  $('agMemForm').onsubmit=e=>{
-    e.preventDefault();const v=$('agMemIn').value.trim();if(!v)return;
-    const S2=ensureExtras(getS());if(!S2.agMemory.includes(v))S2.agMemory.push(v);saveS(S2);renderMem();
-  };
-}
-
-function setTab(t){
-  agTab=t;
-  document.querySelectorAll('#agTabs .ag-tab').forEach(b=>b.setAttribute('aria-pressed',b.dataset.at===t));
-  $('agPaneChat').classList.toggle('on',t==='chat');
-  $('agPaneTools').classList.toggle('on',t==='tools');
-  $('agPaneMem').classList.toggle('on',t==='mem');
-  if(t==='tools')renderTools();
-  if(t==='mem')renderMem();
-  if(t==='chat')renderMsgs();
-}
-function openPanel(v){
-  $('agPanel').classList.toggle('on',v);$('agScrim').classList.toggle('on',v);
-  if(v){updateStatus();renderQuick();setTab(agTab);if(agTab==='chat')setTimeout(()=>$('agIn').focus(),180)}
-}
-
-// ---------- LOCAL FALLBACK ----------
-function runLocalAgent(text){
-  const S=getS(),ar=isAr(),td=today();const actions=[],pdfs=[];
-  if(/pdf|تقرير|اطبع|طباع/i.test(text)){
-    const tpl=/أسبوع|week/i.test(text)?'weekly':/عاد|habit/i.test(text)?'habits':/شهر|month/i.test(text)?'monthly':/اليوم|today/i.test(text)?'daily':'full';
-    execTool('generate_pdf',{template:tpl},actions,pdfs);
-    return {text:ar?`جهزت لك تقرير PDF (${tpl}). اضغط بالأسفل للفتح أو التحميل.`:`Your ${tpl} PDF report is ready.`,actions,pdfs};
-  }
-  if(/ics|تقويم خارجي|google calendar|apple calendar/i.test(text)){
-    const r=execTool('export_ics',{},actions,pdfs);return {text:r.message,actions,pdfs};
-  }
-  if(/تركيز|focus|بومودورو|pomodoro/i.test(text)){
-    const m=(text.match(/(\d{1,3})/)||[])[1]||25;
-    const r=execTool('start_focus_timer',{minutes:+m},actions,pdfs);return {text:r.message,actions,pdfs};
-  }
-  if(/رحّل|انقل.*متأخر|shift/i.test(text)){
-    const r=execTool('shift_overdue_tomorrow',{},actions,pdfs);return {text:r.message,actions,pdfs};
-  }
-  if(/متأخر|فاتت|overdue|slipped/i.test(text)){
-    const ov=getOverdue(S);
-    if(!ov.length)return {text:ar?'مفيش مهام متأخرة حالياً!':'No overdue items right now!',actions,pdfs};
-    return {text:(ar?`عندك ${ov.length} حاجة متأخرة:\n`:`You have ${ov.length} overdue item(s):\n`)+ov.map(x=>`• ${x.title} (${x.date}${x.time?' '+x.time:''})`).join('\n'),actions,pdfs};
-  }
-  if(/رتّ?ب|auto.?plan|plan my day/i.test(text)){
-    const r=execTool('auto_plan_day',{date:td},actions,pdfs);
-    return {text:(ar?`تم الترتيب التلقائي: ${r.placed.length} مهمة.\n`:`Auto-planned ${r.placed.length} task(s).\n`)+(r.placed.join('\n')||''),actions,pdfs};
-  }
-  if(/تذكّر|افتكر|remember/i.test(text)){
-    const f=text.replace(/^(تذكر أن|تذكّر|افتكر ان|افتكر|remember that|remember)\s*/i,'').trim();
-    if(f){const r=execTool('remember_fact',{fact:f},actions,pdfs);return {text:r.message,actions,pdfs}}
-  }
-  if(/لخّ?ص|ملخص|summary|summarize/i.test(text)){
-    const D=ensureDaily(S,td),its=itemsOn(S,td),done=its.filter(i=>i.done).length,ov=getOverdue(S).length;
-    return {text:ar?`ملخص اليوم (${td}):\n• المنجز: ${done} من ${its.length}\n• الماء: ${D.water}/${S.water||8}\n• الرياضة: ${(D.moves||[]).reduce((s,x)=>s+x.min,0)} دقيقة\n• التركيز: ${D.focusMin||0} دقيقة\n• المتأخر: ${ov}`:`Today (${td}): ${done}/${its.length} done · Water ${D.water}/${S.water||8} · Move ${(D.moves||[]).reduce((s,x)=>s+x.min,0)}m · Focus ${D.focusMin||0}m · Overdue ${ov}`,actions,pdfs};
-  }
-  if(/ماء|مية|مياه|water/i.test(text)){execTool('log_daily',{waterAdd:1},actions,pdfs);return {text:ar?'سجّلتلك كوباية ماء!':'Logged +1 glass of water!',actions,pdfs}}
-  if(/^(ابحث|دور|search|find)\s+/i.test(text)){
-    const q=text.replace(/^(ابحث عن|ابحث|دور على|دور|search for|search|find)\s+/i,'').trim();
-    const r=execTool('search_all',{query:q},actions,pdfs),res=r.results||{};
-    const lines=[...(res.events||[]).map(e=>`📅 ${e.title}`),...(res.tasks||[]).map(t=>`☑ ${t.text}`),...(res.notes||[]).map(n=>`📝 ${n.text.slice(0,70)}`),...(res.goals||[]).map(g=>`🎯 ${g.text}`),...(res.habits||[]).map(h=>`🔁 ${h.name}`)];
-    return {text:lines.length?lines.join('\n'):(ar?`ملقتش نتائج لـ "${q}"`:`No matches for "${q}"`),actions,pdfs};
-  }
-  if(/^(ضيف|أضف|مهمة|add|todo)\s+/i.test(text)){
-    const tx=text.replace(/^(ضيف مهمة|أضف مهمة|ضيف|أضف|مهمة|add task|add|todo)\s+/i,'').trim();
-    execTool('add_task',{text:tx,day:td},actions,pdfs);return {text:ar?`أضفت المهمة: ${tx}`:`Added task: ${tx}`,actions,pdfs};
-  }
-  return {text:ar?'الوضع المحلي شغّال: جرّب «لخّص يومي»، «المهام المتأخرة»، «رحّل المتأخر»، «رتّب يومي»، «شغّل تركيز 25»، «تذكّر ...»، «اصنع تقرير PDF»، أو «تصدير .ics». ولذكاء كامل أضف مفتاح API من ⚙.':'Local mode active: try "summarize today", "overdue tasks", "auto-plan today", "start focus 25", "remember ...", "export PDF", or "export .ics". Add an API key in ⚙ for full AI.',actions,pdfs};
-}
-
-// ---------- API AGENT LOOP ----------
-function sysPrompt(){
-  const S=ensureExtras(getS()),ar=isAr();
-  const snap=execTool('get_planner_snapshot',{scope:'summary'},[],[]);
-  return `You are the Smart Agent inside "Planner 2027" with FULL tool access to user data, memory, focus timer, calendar .ics export, and PDF report templates.
-Today: ${today()} ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}.
-Language: ${ar?'Arabic (warm Egyptian-friendly Arabic)':'English'}.
-Gender: ${S.gender==='m'?'male (masculine Arabic forms)':S.gender==='f'?'female (feminine Arabic forms)':'unspecified'}.
-Long-term memory rules to respect: ${(S.agMemory||[]).join(' | ')||'none'}.
-Always call search_all before modifying/deleting items by name. Confirm actions taken clearly.
-Snapshot: ${JSON.stringify(snap).slice(0,3200)}`;
-}
-async function callOneProvider(prov,messages){
-  const url=prov.baseUrl.replace(/\/+$/,'')+'/chat/completions';
-  const ctrl=new AbortController();const tmr=setTimeout(()=>ctrl.abort(),25000);
-  try{
-    const resp=await fetch(url,{
-      method:'POST',signal:ctrl.signal,
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+prov.apiKey.trim()},
-      body:JSON.stringify({model:prov.model||'auto',messages,tools:TOOLS,tool_choice:'auto',temperature:0.4})
-    });
-    if(!resp.ok)throw new Error(`${prov.name} HTTP ${resp.status}`);
-    return await resp.json();
-  }finally{clearTimeout(tmr)}
-}
-async function callApi(messages,logOut){
-  const ready=(getCfg().providers||[]).filter(x=>x.enabled&&x.apiKey&&x.apiKey.trim());
-  const errs=[];
-  for(let i=0;i<ready.length;i++){
-    const prov=ready[i];
-    try{
-      const data=await callOneProvider(prov,messages);
-      lastUsedProvider=prov.name;
-      if(i>0&&logOut)logOut.push({ok:true,msg:(isAr()?'↩ تم التحويل تلقائياً إلى ':'↩ Auto-switched to ')+prov.name});
-      return data;
-    }catch(e){
-      errs.push(`${prov.name}: ${e.name==='AbortError'?'Timeout':e.message}`);
-    }
-  }
-  throw new Error(errs.join(' | ')||'No active API keys');
-}
-async function runAgent(userText){
-  const ready=(getCfg().providers||[]).filter(x=>x.enabled&&x.apiKey&&x.apiKey.trim());
-  if(!ready.length)return runLocalAgent(userText);
-  const actions=[],pdfs=[];
-  const conv=[{role:'system',content:sysPrompt()},...hist.slice(-12).map(m=>({role:m.role,content:m.content})),{role:'user',content:userText}];
-  for(let step=0;step<5;step++){
-    const data=await callApi(conv,actions);const msg=data?.choices?.[0]?.message;if(!msg)throw new Error('Empty API response');
-    const calls=msg.tool_calls;
-    if(Array.isArray(calls)&&calls.length){
-      conv.push({role:'assistant',content:msg.content||null,tool_calls:calls});
-      for(const tc of calls){
-        let args={};try{args=typeof tc.function.arguments==='string'?JSON.parse(tc.function.arguments||'{}'):(tc.function.arguments||{})}catch(e){}
-        const res=execTool(tc.function.name,args,actions,pdfs);
-        conv.push({role:'tool',tool_call_id:tc.id,content:JSON.stringify(res).slice(0,4000)});
-      }
-      continue;
-    }
-    return {text:msg.content||'',actions,pdfs};
-  }
-  return {text:isAr()?'تم تنفيذ الإجراءات المطلوبة.':'Done.',actions,pdfs};
-}
-
-let busy=false;
-async function sendPrompt(text){
-  text=String(text||'').trim();
-  if(!text&&!pendingFile)return;if(busy)return;
-  busy=true;$('agIn').value='';
-  const att=pendingFile;pendingFile=null;$('agAtt').classList.remove('on');
-  const displayTxt=att?`${text||(isAr()?'اقرأ الملف واستخرج المهام والمواعيد':'Read file and extract tasks/events')}\n📎 ${att.name}`:text;
-  const fullTxt=att?`${text||'Analyze this file and extract any tasks, events, or notes into the planner.'}\n\n[Attached File: ${att.name}]\n${att.text.slice(0,6000)}`:text;
-  hist.push({role:'user',content:displayTxt});saveHist();renderMsgs();
-  const waitEl=document.createElement('div');waitEl.className='ag-m a';waitEl.textContent=isAr()?'جاري التفكير والتنفيذ…':'Working on it…';
-  $('agMsgs').appendChild(waitEl);$('agMsgs').scrollTop=1e9;
-  try{
-    const res=await runAgent(fullTxt);
-    hist.push({role:'assistant',content:res.text||'✓',actions:res.actions,pdfs:res.pdfs});
-  }catch(e){
-    const fb=runLocalAgent(text||'summary');
-    hist.push({role:'assistant',content:(isAr()?`تعذّر الاتصال بالـ API (${e.message}).\n\nالوضع المحلي:\n`:`API error (${e.message}).\n\nLocal fallback:\n`)+fb.text,actions:fb.actions,pdfs:fb.pdfs});
-  }
-  saveHist();renderMsgs();updateStatus();busy=false;
-}
-
-// ---------- EVENTS ----------
-$('agFab').onclick=()=>openPanel(!$('agPanel').classList.contains('on'));
-$('agCloseBtn').onclick=()=>openPanel(false);
-$('agScrim').onclick=()=>openPanel(false);
-$('agTabs').onclick=e=>{const b=e.target.closest('[data-at]');if(b)setTab(b.dataset.at)};
-let draftProvs=[];
-function renderProvList(){
-  const ar=isAr();
-  $('agChainNote').textContent=ar
-    ?'يعمل بالترتيب من الأقوى (1) إلى الأقل: لو فشل الأول أو انتهى رصيده ينتقل تلقائياً للذي يليه.'
-    :'Runs top-to-bottom (1 = strongest). If one fails or hits a limit, it automatically falls back to the next.';
-  $('agProvList').innerHTML=draftProvs.map((pr,i)=>`
-    <div class="ag-prov${pr.enabled?'':' off'}" data-pi="${i}">
-      <div class="ag-prov-hd">
-        <span class="ag-prov-rk">${i+1}</span>
-        <input type="checkbox" data-pf="enabled" ${pr.enabled?'checked':''} style="width:16px;height:16px;accent-color:var(--acc)">
-        <b>${esc(pr.name)}</b>
-        <button type="button" class="ag-prov-mv" data-pmv="-1" ${i===0?'disabled':''} title="Up">↑</button>
-        <button type="button" class="ag-prov-mv" data-pmv="1" ${i===draftProvs.length-1?'disabled':''} title="Down">↓</button>
-      </div>
-      <div class="two" style="gap:5px">
-        <input type="text" data-pf="baseUrl" value="${esc(pr.baseUrl)}" placeholder="Base URL" dir="ltr">
-        <input type="text" data-pf="model" value="${esc(pr.model||'auto')}" placeholder="Model" dir="ltr">
-      </div>
-      <input type="password" data-pf="apiKey" value="${esc(pr.apiKey||'')}" placeholder="API Key" dir="ltr" autocomplete="off">
-      <div class="ag-prov-st" id="agPSt_${i}">${pr.apiKey?(ar?'مفتاح محفوظ':'Key set'):(ar?'بدون مفتاح (سيتم تخطيه)':'No key (skipped)')}</div>
-    </div>`).join('');
-}
-function syncDraftFromDom(){
-  document.querySelectorAll('#agProvList [data-pi]').forEach(card=>{
-    const i=+card.dataset.pi;if(!draftProvs[i])return;
-    card.querySelectorAll('[data-pf]').forEach(el=>{
-      const k=el.dataset.pf;
-      draftProvs[i][k]=el.type==='checkbox'?el.checked:el.value.trim();
-    });
-  });
-}
-$('agProvList').onclick=e=>{
-  const mv=e.target.closest('[data-pmv]');
-  if(mv){
-    syncDraftFromDom();
-    const i=+mv.closest('[data-pi]').dataset.pi,ni=i+Number(mv.dataset.pmv);
-    if(ni>=0&&ni<draftProvs.length){const tmp=draftProvs[i];draftProvs[i]=draftProvs[ni];draftProvs[ni]=tmp;renderProvList()}
-  }
-};
-$('agProvList').onchange=e=>{if(e.target.dataset.pf==='enabled'){syncDraftFromDom();renderProvList()}};
-$('agCfgBtn').onclick=()=>{
-  draftProvs=JSON.parse(JSON.stringify(getCfg().providers||DEF_PROVIDERS()));
-  renderProvList();$('agCfgMsg').textContent='';$('agCfg').classList.toggle('on');
-};
-$('agSaveCfg').onclick=()=>{
-  syncDraftFromDom();const c=getCfg();c.providers=draftProvs;saveCfg(c);lastUsedProvider='';updateStatus();
-  $('agCfgMsg').textContent=isAr()?'تم حفظ سلسلة المزوّدين بالترتيب ✓':'Provider priority chain saved ✓';
-};
-$('agTestAll').onclick=async()=>{
-  syncDraftFromDom();const c=getCfg();c.providers=draftProvs;saveCfg(c);updateStatus();
-  const ar=isAr();$('agCfgMsg').textContent=ar?'جاري اختبار المزوّدين…':'Testing providers…';
-  let okCount=0;
-  for(let i=0;i<draftProvs.length;i++){
-    const pr=draftProvs[i],el=document.getElementById('agPSt_'+i);if(!el)continue;
-    if(!pr.enabled||!pr.apiKey){el.className='ag-prov-st';el.textContent=ar?'متوقف / بدون مفتاح':'Disabled / no key';continue}
-    el.className='ag-prov-st';el.textContent=ar?'جاري الاختبار…':'Testing…';
-    try{
-      const r=await fetch(pr.baseUrl.replace(/\/+$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+pr.apiKey},body:JSON.stringify({model:pr.model||'auto',messages:[{role:'user',content:'Reply OK'}],max_tokens:8})});
-      if(!r.ok)throw new Error('HTTP '+r.status);
-      el.className='ag-prov-st ok';el.textContent=ar?'✓ متصل وجاهز':'✓ Connected';okCount++;
-    }catch(e){
-      el.className='ag-prov-st err';el.textContent='⚠ '+e.message;
-    }
-  }
-  $('agCfgMsg').textContent=ar?`نجح الاتصال بـ ${okCount} مزوّد`:`${okCount} provider(s) connected`;
-};
-$('agClrBtn').onclick=()=>{hist=[];saveHist();renderMsgs()};
-$('agForm').onsubmit=e=>{e.preventDefault();sendPrompt($('agIn').value)};
-$('agQuick').onclick=e=>{const b=e.target.closest('[data-q]');if(b)sendPrompt(b.dataset.q)};
-
-// File import into chat
-$('agClip').onclick=()=>$('agFile').click();
-$('agAttClr').onclick=()=>{pendingFile=null;$('agAtt').classList.remove('on')};
-$('agFile').onchange=async e=>{
-  const f=e.target.files?.[0];if(!f)return;e.target.value='';
-  let txt='';
-  if(/\.pdf$/i.test(f.name)){
-    const buf=await f.arrayBuffer();
-    const raw=new TextDecoder('latin1').decode(buf);
-    const matches=(raw.match(/\(([^()\\]{3,})\)/g)||[]).map(s=>s.slice(1,-1)).join(' ');
-    txt=matches||'[PDF binary attached — paste text if scanned]';
-  }else txt=await f.text();
-  pendingFile={name:f.name,text:txt};
-  $('agAttName').textContent='📎 '+f.name;
-  $('agAtt').classList.add('on');
-};
-
-// Message actions: Undo, Open PDF, Download PDF
-$('agMsgs').onclick=e=>{
-  const u=e.target.closest('[data-undo]');
-  if(u){const id=u.dataset.undo;if(undoStore[id]){try{const prev=JSON.parse(undoStore[id]);saveS(prev);delete undoStore[id];u.disabled=true;u.textContent=isAr()?'تم التراجع':'Undone';updateStatus()}catch(err){}}return}
-  const o=e.target.closest('[data-pdfopen]');if(o){openPdf(o.dataset.pdfopen);return}
-  const d=e.target.closest('[data-pdfdl]');if(d){downloadPdfHtml(d.dataset.pdfdl);return}
-};
-
-// Tools pane clicks
-$('agToolsBody').onclick=e=>{
-  if(e.target.id==='agP25'){startPomo(25);return}
-  if(e.target.id==='agP50'){startPomo(50);return}
-  if(e.target.id==='agPTog'){pomo.running=!pomo.running;if(pomo.running&&!pomo.timer)pomo.timer=setInterval(pomoTick,1000);renderTools();return}
-  if(e.target.id==='agPRst'){clearInterval(pomo.timer);pomo.timer=null;pomo.running=false;pomo.left=pomo.total;renderTools();return}
-  const tp=e.target.closest('[data-tpl]');
-  if(tp){const actions=[],pdfs=[];execTool('generate_pdf',{template:tp.dataset.tpl},actions,pdfs);if(pdfs[0])openPdf(pdfs[0]);return}
-  if(e.target.id==='agExpIcs'){exportIcs();return}
-  if(e.target.id==='agExpJson'){exportBackup();return}
-  if(e.target.id==='agImpJsonBtn'){document.getElementById('agImpJson')?.click();return}
-  if(e.target.id==='agNotifBtn'){
-    if('Notification'in window){Notification.requestPermission().then(perm=>{const c=getCfg();c.notif=perm==='granted';saveCfg(c);renderTools()})}
-    return;
-  }
-};
-$('agToolsBody').onchange=e=>{
-  if(e.target.id==='agImpJson'&&e.target.files?.[0]){importBackup(e.target.files[0]);return}
-  const st=e.target.dataset.rst;
-  if(st){const S=getS(),D=ensureDaily(S,today());D.routines=D.routines||{};D.routines[st]=e.target.checked;saveS(S);renderTools()}
-};
-
-// Memory pane delete
-$('agMemBody').onclick=e=>{
-  const d=e.target.closest('[data-memdel]');if(!d)return;
-  const S=ensureExtras(getS());S.agMemory.splice(+d.dataset.memdel,1);saveS(S);renderMem();
-};
-
-// Browser SpeechRecognition
-let rec=null;
-$('agMic').onclick=()=>{
-  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SR){$('agIn').focus();return}
-  if(rec){try{rec.stop()}catch(e){}return}
-  rec=new SR();rec.lang=isAr()?'ar-EG':'en-US';rec.interimResults=true;
-  $('agMic').classList.add('live');
-  rec.onresult=e=>{$('agIn').value=[...e.results].map(r=>r[0].transcript).join(' ')};
-  rec.onend=()=>{$('agMic').classList.remove('live');rec=null;if($('agIn').value.trim())sendPrompt($('agIn').value)};
-  rec.onerror=()=>{$('agMic').classList.remove('live');rec=null};
-  try{rec.start()}catch(e){$('agMic').classList.remove('live');rec=null}
-};
-
-// Periodic reminder & badge update
-let lastAlerted='';
-setInterval(()=>{
-  updateStatus();
-  const c=getCfg();if(!c.notif||!('Notification'in window)||Notification.permission!=='granted')return;
-  const S=getS(),nm=new Date().getHours()*60+new Date().getMinutes();
-  for(const ev of itemsOn(S,today())){
-    if(!ev.time||ev.done)continue;
-    const diff=toM(ev.time)-nm,key=today()+'_'+ev.id;
-    if(diff>=0&&diff<=10&&lastAlerted!==key){lastAlerted=key;notifyUser(ev.title,`${ev.time} (${isAr()?'خلال':'in'} ${diff}m)`)}
-  }
-},30000);
-
-updateStatus();renderQuick();renderMsgs();
-})();
-</script>
-
-</body></html>`;
-}
-function openPdf(id){
-  const item=pdfStore[id];if(!item)return;
-  const w=window.open('','_blank','width=900,height=720');
-  if(!w){downloadPdfHtml(id);return}
-  w.document.open();w.document.write(item.html);w.document.close();
-  setTimeout(()=>{try{w.print()}catch(e){}},450);
-}
-function downloadPdfHtml(id){
-  const item=pdfStore[id];if(!item)return;
-  const blob=new Blob([item.html],{type:'text/html;charset=utf-8'});
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(blob);
-  a.download=(item.title||'planner-report').replace(/[^\w\u0600-\u06ff-]+/g,'-')+'.html';
-  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
-}
-function buildAutoSnapshotSections(S,scope='full'){
-  const ar=isAr(),td=today();
-  const tdItems=itemsOn(S,td);
-  const secs=[];
-  const D=(S.daily||{})[td]||{};
-  secs.push({
-    heading:ar?'ملخص اليوم ('+td+')':'Today Summary ('+td+')',
-    table:{
-      headers:ar?['المؤشر','القيمة']:['Metric','Value'],
-      rows:[
-        [ar?'الاسم':'Name',S.name||'—'],
-        [ar?'الماء':'Water',`${D.water||0} / ${S.water||8}`],
-        [ar?'الرياضة (اليوم)':'Movement (today)',`${(D.moves||[]).reduce((s,x)=>s+x.min,0)} min`],
-        [ar?'الخطوات':'Steps',`${D.steps||0} / ${S.steps||8000}`],
-        [ar?'النوم':'Sleep',D.sleep?`${D.sleep.bed} → ${D.sleep.wake}`:'—'],
-        [ar?'يوم الحد الأدنى':'Minimum day',D.minimum?(ar?'مفعّل':'On'):(ar?'غير مفعّل':'Off')],
-      ]
-    }
-  });
-  secs.push({
-    heading:ar?'جدول اليوم والمهام':'Today Schedule & Tasks',
-    items:tdItems.length?tdItems.map(i=>({title:i.title,meta:[i.time,i.cat].filter(Boolean).join(' · '),done:i.done})):[ar?'لا توجد عناصر اليوم':'No items today']
-  });
-  if(scope!=='today'){
-    const wkRows=[];
-    for(let i=0;i<7;i++){
-      const d=ds(addD(new Date(),i));
-      const its=itemsOn(S,d);
-      if(its.length)wkRows.push([d,its.map(x=>(x.time?x.time+' ':'')+x.title).join(' | ')]);
-    }
-    if(wkRows.length)secs.push({heading:ar?'خطة الـ 7 أيام القادمة':'Next 7 Days',table:{headers:ar?['التاريخ','الخطط']:['Date','Plans'],rows:wkRows}});
-    const goals=[];
-    for(const a in (S.goals||{}))for(const g of (S.goals[a]||[]))goals.push({title:g.text,meta:`${a} · wheel ${S.wheel?.[a]??5}/10`,done:!!g.done});
-    if(goals.length)secs.push({heading:ar?'أهداف 2027':'2027 Goals',items:goals});
-    if((S.habits||[]).length)secs.push({heading:ar?'العادات':'Habits',items:S.habits.map(h=>({title:h.name,meta:h.anchor||'',done:!!(h.log&&h.log[td])}))});
-    if((S.notes||[]).length)secs.push({heading:ar?'الملاحظات':'Notes',items:S.notes.slice(0,20).map(n=>n.text)});
-  }
-  return secs;
-}
-
-// ---------- AGENT TOOLS ----------
-const TOOLS=[
-  {type:'function',function:{name:'get_planner_snapshot',description:'Read the user planner state: profile, settings, today/week events & tasks, overdue items, habits, goals, life wheel, notes, water/sleep/mood/supplements.',parameters:{type:'object',properties:{scope:{type:'string',enum:['summary','full']}}}}},
-  {type:'function',function:{name:'search_all',description:'Search across events, tasks, notes, goals, habits, and supplements by keyword.',parameters:{type:'object',properties:{query:{type:'string'}},required:['query']}}},
-  {type:'function',function:{name:'add_event',description:'Add a calendar event (single date or recurring weekdays dow: 0=Sun..6=Sat).',parameters:{type:'object',properties:{title:{type:'string'},date:{type:'string',description:'YYYY-MM-DD'},start:{type:'string',description:'HH:MM 24h'},dur:{type:'number',description:'minutes'},cat:{type:'string',enum:['work','body','study','self','people']},dow:{type:'array',items:{type:'number'}}},required:['title','start']}}},
-  {type:'function',function:{name:'update_event',description:'Update an existing event by id.',parameters:{type:'object',properties:{id:{type:'string'},title:{type:'string'},date:{type:'string'},start:{type:'string'},dur:{type:'number'},cat:{type:'string'}},required:['id']}}},
-  {type:'function',function:{name:'delete_event',description:'Delete an event by id.',parameters:{type:'object',properties:{id:{type:'string'}},required:['id']}}},
-  {type:'function',function:{name:'add_task',description:'Add a to-do task.',parameters:{type:'object',properties:{text:{type:'string'},day:{type:'string',description:'YYYY-MM-DD'},time:{type:'string',description:'HH:MM optional'},cat:{type:'string',enum:['work','body','study','self','people']}},required:['text']}}},
-  {type:'function',function:{name:'update_task',description:'Update a task by id.',parameters:{type:'object',properties:{id:{type:'string'},text:{type:'string'},day:{type:'string'},time:{type:'string'},done:{type:'boolean'}},required:['id']}}},
-  {type:'function',function:{name:'delete_task',description:'Delete a task by id.',parameters:{type:'object',properties:{id:{type:'string'}},required:['id']}}},
-  {type:'function',function:{name:'add_note',description:'Save a note or idea.',parameters:{type:'object',properties:{text:{type:'string'}},required:['text']}}},
-  {type:'function',function:{name:'update_note',description:'Edit a note by id.',parameters:{type:'object',properties:{id:{type:'string'},text:{type:'string'}},required:['id','text']}}},
-  {type:'function',function:{name:'delete_note',description:'Delete a note by id.',parameters:{type:'object',properties:{id:{type:'string'}},required:['id']}}},
-  {type:'function',function:{name:'add_goal',description:'Add a 2027 goal to a life area.',parameters:{type:'object',properties:{area:{type:'string',enum:['body','mind','money','work','love','family','growth','fun','spirit']},text:{type:'string'}},required:['area','text']}}},
-  {type:'function',function:{name:'update_goal',description:'Update or complete a goal by id.',parameters:{type:'object',properties:{id:{type:'string'},text:{type:'string'},done:{type:'boolean'}},required:['id']}}},
-  {type:'function',function:{name:'delete_goal',description:'Delete a goal by id.',parameters:{type:'object',properties:{id:{type:'string'}},required:['id']}}},
-  {type:'function',function:{name:'add_habit',description:'Add a habit with optional anchor routine.',parameters:{type:'object',properties:{name:{type:'string'},anchor:{type:'string'}},required:['name']}}},
-  {type:'function',function:{name:'toggle_habit',description:'Toggle a habit done/undone for a date (defaults to today).',parameters:{type:'object',properties:{id:{type:'string'},date:{type:'string'}},required:['id']}}},
-  {type:'function',function:{name:'log_daily',description:'Log daily trackers: water glasses (delta or exact), movement minutes, steps, mood (0=stormy..4=sunny), sleep bed/wake, or toggle minimum day.',parameters:{type:'object',properties:{waterAdd:{type:'number'},waterSet:{type:'number'},moveAct:{type:'string'},moveMin:{type:'number'},stepsAdd:{type:'number'},mood:{type:'number'},sleepBed:{type:'string'},sleepWake:{type:'string'},minimum:{type:'boolean'},date:{type:'string'}}}}},
-  {type:'function',function:{name:'update_settings',description:'Update planner settings (name, word, wake, bed, water goal, moveGoal, steps, skin, lang).',parameters:{type:'object',properties:{name:{type:'string'},word:{type:'string'},wake:{type:'string'},bed:{type:'string'},water:{type:'number'},moveGoal:{type:'number'},steps:{type:'number'},skin:{type:'string',enum:['cherry','orange','spell','spot']},lang:{type:'string',enum:['en','ar']}}}}},
-  {type:'function',function:{name:'auto_plan_day',description:'Schedule untimed tasks into free time slots on a given date respecting wake/bed times and mood.',parameters:{type:'object',properties:{date:{type:'string'}}}}},
-  {type:'function',function:{name:'navigate_to',description:'Open a planner view.',parameters:{type:'object',properties:{view:{type:'string',enum:['today','week','notes','coach','goals','medals','me']}},required:['view']}}},
-  {type:'function',function:{name:'generate_pdf',description:'Generate a printable PDF report (opens styled print view + downloadable HTML). Pass custom title, subtitle, and sections, or leave sections empty to export a full planner report.',parameters:{type:'object',properties:{title:{type:'string'},subtitle:{type:'string'},scope:{type:'string',enum:['today','full']},sections:{type:'array',items:{type:'object',properties:{heading:{type:'string'},text:{type:'string'},items:{type:'array'},table:{type:'object'}}}}}}}},
-];
-
-function execTool(name,args,logOut,pdfOut){
-  const S=getS();const ar=isAr();const td=today();
-  const ok=(msg,data)=>{logOut.push({ok:true,msg});return {ok:true,message:msg,...(data||{})}};
-  const err=msg=>{logOut.push({ok:false,msg});return {ok:false,error:msg}};
-  try{
-    if(name==='get_planner_snapshot'){
-      const D=ensureDaily(S,td);
-      const next7={};for(let i=0;i<7;i++){const d=ds(addD(new Date(),i));next7[d]=itemsOn(S,d)}
-      const snap={
-        today:td,time:pad(new Date().getHours())+':'+pad(new Date().getMinutes()),
-        profile:{name:S.name,gender:S.gender,word:S.word,wake:S.wake,bed:S.bed,waterGoal:S.water,moveGoal:S.moveGoal,stepGoal:S.steps,skin:S.skin,lang:S.lang},
-        todayStats:{water:D.water,steps:D.steps,mood:D.mood,minimum:D.minimum,sleep:D.sleep,moves:D.moves,suppsTaken:Object.keys(D.supps||{}).filter(k=>D.supps[k]).length},
-        todayItems:itemsOn(S,td),
-        overdue:getOverdue(S),
-        next7Days:next7,
-        habits:(S.habits||[]).map(h=>({id:h.id,name:h.name,anchor:h.anchor,doneToday:!!(h.log&&h.log[td])})),
-        goals:S.goals||{},wheel:S.wheel||{},
-        notes:(S.notes||[]).slice(0,args?.scope==='full'?50:15),
-        supps:S.supps||[]
-      };
-      return snap;
-    }
-    if(name==='search_all'){
-      const q=String(args.query||'').trim().toLowerCase();
-      if(!q)return err(ar?'كلمة البحث فارغة':'Empty search query');
-      const m=s=>String(s||'').toLowerCase().includes(q);
-      const res={
-        events:(S.events||[]).filter(e=>m(e.title)||m(e.cat)),
-        tasks:(S.tasks||[]).filter(t=>m(t.text)||m(t.cat)),
-        notes:(S.notes||[]).filter(n=>m(n.text)),
-        habits:(S.habits||[]).filter(h=>m(h.name)||m(h.anchor)),
-        goals:Object.entries(S.goals||{}).flatMap(([a,list])=>(list||[]).filter(g=>m(g.text)||m(a)).map(g=>({...g,area:a}))),
-        supps:(S.supps||[]).filter(s=>m(s.name))
-      };
-      const total=res.events.length+res.tasks.length+res.notes.length+res.habits.length+res.goals.length+res.supps.length;
-      return ok(ar?`تم العثور على ${total} نتيجة لـ "${args.query}"`:`Found ${total} matches for "${args.query}"`,{results:res});
-    }
-    if(name==='add_event'){
-      S.events=S.events||[];
-      const ev={id:uid(),title:String(args.title||'—').slice(0,80),start:String(args.start||'12:00').padStart(5,'0'),dur:Math.max(15,Math.min(600,+args.dur||60)),cat:['work','body','study','self','people'].includes(args.cat)?args.cat:'self'};
-      if(Array.isArray(args.dow)&&args.dow.length){ev.dow=args.dow.map(Number).filter(x=>x>=0&&x<7);ev.from=args.date||td}else ev.date=args.date||td;
-      S.events.push(ev);saveS(S);refreshMainApp();
-      return ok(ar?`أُضيف موعد: ${ev.title} (${ev.start})`:`Added event: ${ev.title} (${ev.start})`,{event:ev});
-    }
-    if(name==='update_event'){
-      const ev=(S.events||[]).find(x=>x.id===args.id);if(!ev)return err(ar?'الموعد غير موجود':'Event not found');
-      ['title','date','start','dur','cat'].forEach(k=>{if(args[k]!==undefined)ev[k]=args[k]});
-      saveS(S);refreshMainApp();
-      return ok(ar?`تم تعديل الموعد: ${ev.title}`:`Updated event: ${ev.title}`,{event:ev});
-    }
-    if(name==='delete_event'){
-      const before=(S.events||[]).length;
-      S.events=(S.events||[]).filter(x=>x.id!==args.id);
-      if(S.events.length===before)return err(ar?'الموعد غير موجود':'Event not found');
-      saveS(S);refreshMainApp();
-      return ok(ar?'تم حذف الموعد':'Event deleted');
-    }
-    if(name==='add_task'){
-      S.tasks=S.tasks||[];
-      const t={id:uid(),text:String(args.text||'—').slice(0,140),day:args.day||td,time:args.time?String(args.time).padStart(5,'0'):'',done:false,cat:['work','body','study','self','people'].includes(args.cat)?args.cat:'self'};
-      S.tasks.push(t);saveS(S);refreshMainApp();
-      return ok(ar?`أُضيفت مهمة: ${t.text}`:`Added task: ${t.text}`,{task:t});
-    }
-    if(name==='update_task'){
-      const t=(S.tasks||[]).find(x=>x.id===args.id);if(!t)return err(ar?'المهمة غير موجودة':'Task not found');
-      ['text','day','time','done'].forEach(k=>{if(args[k]!==undefined)t[k]=args[k]});
-      saveS(S);refreshMainApp();
-      return ok(ar?`تم تحديث المهمة: ${t.text}`:`Updated task: ${t.text}`,{task:t});
-    }
-    if(name==='delete_task'){
-      const before=(S.tasks||[]).length;
-      S.tasks=(S.tasks||[]).filter(x=>x.id!==args.id);
-      if(S.tasks.length===before)return err(ar?'المهمة غير موجودة':'Task not found');
-      saveS(S);refreshMainApp();
-      return ok(ar?'تم حذف المهمة':'Task deleted');
-    }
-    if(name==='add_note'){
-      S.notes=S.notes||[];
-      const n={id:uid(),text:String(args.text||'').slice(0,1200),ts:Date.now()};
-      S.notes.unshift(n);saveS(S);refreshMainApp();
-      return ok(ar?'تم حفظ الملاحظة':'Note saved',{note:n});
-    }
-    if(name==='update_note'){
-      const n=(S.notes||[]).find(x=>x.id===args.id);if(!n)return err(ar?'الملاحظة غير موجودة':'Note not found');
-      n.text=String(args.text||'').slice(0,1200);saveS(S);refreshMainApp();
-      return ok(ar?'تم تعديل الملاحظة':'Note updated',{note:n});
-    }
-    if(name==='delete_note'){
-      const before=(S.notes||[]).length;
-      S.notes=(S.notes||[]).filter(x=>x.id!==args.id);
-      if(S.notes.length===before)return err(ar?'الملاحظة غير موجودة':'Note not found');
-      saveS(S);refreshMainApp();
-      return ok(ar?'تم حذف الملاحظة':'Note deleted');
-    }
-    if(name==='add_goal'){
-      S.goals=S.goals||{};
-      const a=args.area||'growth';
-      S.goals[a]=S.goals[a]||[];
-      const g={id:uid(),text:String(args.text||'').slice(0,140),done:false};
-      S.goals[a].push(g);saveS(S);refreshMainApp();
-      return ok(ar?`أُضيف هدف في ${a}: ${g.text}`:`Added goal in ${a}: ${g.text}`,{goal:g});
-    }
-    if(name==='update_goal'){
-      for(const a in (S.goals||{})){
-        const g=(S.goals[a]||[]).find(x=>x.id===args.id);
-        if(g){if(args.text!==undefined)g.text=args.text;if(args.done!==undefined)g.done=!!args.done;saveS(S);refreshMainApp();return ok(ar?`تم تحديث الهدف: ${g.text}`:`Updated goal: ${g.text}`,{goal:g})}
-      }
-      return err(ar?'الهدف غير موجود':'Goal not found');
-    }
-    if(name==='delete_goal'){
-      for(const a in (S.goals||{})){
-        const b=(S.goals[a]||[]).length;S.goals[a]=(S.goals[a]||[]).filter(x=>x.id!==args.id);
-        if(S.goals[a].length<b){saveS(S);refreshMainApp();return ok(ar?'تم حذف الهدف':'Goal deleted')}
-      }
-      return err(ar?'الهدف غير موجود':'Goal not found');
-    }
-    if(name==='add_habit'){
-      S.habits=S.habits||[];
-      const h={id:uid(),name:String(args.name||'').slice(0,100),anchor:String(args.anchor||'').slice(0,80),log:{}};
-      S.habits.push(h);saveS(S);refreshMainApp();
-      return ok(ar?`أُضيفت عادة: ${h.name}`:`Added habit: ${h.name}`,{habit:h});
-    }
-    if(name==='toggle_habit'){
-      const h=(S.habits||[]).find(x=>x.id===args.id);if(!h)return err(ar?'العادة غير موجودة':'Habit not found');
-      const d=args.date||td;h.log=h.log||{};
-      if(h.log[d])delete h.log[d];else h.log[d]=1;
-      saveS(S);refreshMainApp();
-      return ok(ar?`تم تحديث العادة: ${h.name}`:`Toggled habit: ${h.name}`,{done:!!h.log[d]});
-    }
-    if(name==='log_daily'){
-      const D=ensureDaily(S,args.date||td);
-      if(args.waterAdd)D.water=Math.max(0,(D.water||0)+args.waterAdd);
-      if(args.waterSet!==undefined)D.water=Math.max(0,args.waterSet);
-      if(args.moveMin)D.moves.push({act:args.moveAct||'Walk',min:+args.moveMin});
-      if(args.stepsAdd)D.steps=Math.max(0,(D.steps||0)+args.stepsAdd);
-      if(args.mood!==undefined)D.mood=Math.max(0,Math.min(4,+args.mood));
-      if(args.sleepBed&&args.sleepWake)D.sleep={bed:args.sleepBed,wake:args.sleepWake};
-      if(args.minimum!==undefined){D.minimum=!!args.minimum;if(D.minimum){S.stats=S.stats||{};S.stats.minimum=(S.stats.minimum||0)+1}}
-      saveS(S);refreshMainApp();
-      return ok(ar?'تم تسجيل البيانات اليومية بنجاح':'Daily log updated',{daily:D});
-    }
-    if(name==='update_settings'){
-      ['name','word','wake','bed','water','moveGoal','steps','skin','lang'].forEach(k=>{if(args[k]!==undefined)S[k]=args[k]});
-      saveS(S);
-      if(args.skin)document.documentElement.dataset.skin=args.skin;
-      refreshMainApp();
-      return ok(ar?'تم تحديث الإعدادات':'Settings updated');
-    }
-    if(name==='auto_plan_day'){
-      const d=args.date||td;
-      const busy=itemsOn(S,d).filter(i=>i.time).map(i=>({s:toM(i.time),e:toM(i.time)+(i.dur||45)}));
-      const wake=toM(S.wake||'07:30'),bed=toM(S.bed||'23:00');
-      let cursor=d===td?Math.max(wake,Math.ceil((new Date().getHours()*60+new Date().getMinutes()+15)/30)*30):wake+30;
-      const placed=[];
-      for(const t of (S.tasks||[])){
-        if(t.done||t.day!==d||t.time)continue;
-        while(cursor+45<=bed){
-          const clash=busy.some(b=>cursor<b.e&&cursor+45>b.s);
-          if(!clash){t.time=fromM(cursor);busy.push({s:cursor,e:cursor+45});placed.push(`${t.time} ${t.text}`);cursor+=60;break}
-          cursor+=30;
-        }
-      }
-      saveS(S);refreshMainApp();
-      return ok(ar?`تم جدولة ${placed.length} مهمة تلقائياً في أوقات فارغة`:`Auto-scheduled ${placed.length} task(s)`,{placed});
-    }
-    if(name==='navigate_to'){
-      if(args.view){location.hash='#'+args.view;return ok(ar?`تم الانتقال إلى ${args.view}`:`Navigated to ${args.view}`)}
-      return err('Missing view');
-    }
-    if(name==='generate_pdf'){
-      const id='pdf_'+uid();
-      const title=args.title||(ar?'تقرير Planner 2027':'Planner 2027 Report');
-      const subtitle=args.subtitle||(ar?`للمستخدم: ${S.name||'—'}`:`For: ${S.name||'—'}`);
-      const secs=Array.isArray(args.sections)&&args.sections.length?args.sections:buildAutoSnapshotSections(S,args.scope||'full');
-      pdfStore[id]={id,title,html:buildPdfHtml(title,subtitle,secs)};
-      pdfOut.push(id);
-      return ok(ar?`تم إنشاء ملف PDF: ${title}`:`PDF report ready: ${title}`,{pdfId:id});
-    }
-    return err('Unknown tool: '+name);
-  }catch(e){return err(String(e&&e.message||e))}
-}
-
-// ---------- UI HELPERS ----------
-function updateStatus(){
-  const c=getCfg();
-  const st=$('agStat'),tx=$('agStatTxt');
-  if(c.apiKey){
-    st.classList.add('ok');
-    let host='API';try{host=new URL(c.baseUrl).hostname.replace(/^api\./,'')}catch(e){}
-    tx.textContent=(isAr()?'متصل بـ ':'Connected: ')+host;
-  }
-  else if(window.claude&&window.claude.use){st.classList.remove('ok');tx.textContent=isAr()?'وضع محلي (أضف مفتاح FreeModel من ⚙)':'Local mode (add FreeModel key in ⚙)'}
-  else{st.classList.remove('ok');tx.textContent=isAr()?'وضع محلي (أضف مفتاح FreeModel من ⚙)':'Local mode (add FreeModel key in ⚙)'}
-  const ov=getOverdue(getS()).length;
-  const b=$('agBadge');b.textContent=ov;b.classList.toggle('on',ov>0);
-}
-function renderQuick(){
-  const ar=isAr();
-  const qs=[
-    [ar?'لخّص يومي':'Summarize today'],
-    [ar?'المهام المتأخرة':'Overdue tasks'],
-    [ar?'رتّب يومي تلقائياً':'Auto-plan today'],
-    [ar?'اصنع تقرير PDF':'Export PDF report'],
-    [ar?'ابحث في بياناتي':'Search my notes'],
-  ];
-  $('agQuick').innerHTML=qs.map(([t])=>`<button class="chip" type="button" data-q="${esc(t)}">${esc(t)}</button>`).join('');
-}
-function renderMsgs(){
-  const S=getS();const ar=isAr();
-  if(!hist.length){
-    const w=(ar?`أهلاً ${S.name||'بك'}! أنا الوكيل الذكي وليَّ وصول كامل لمخططك. أقدر ألخّص يومك وأسبوعك، أضيف وأعدّل وأحذف المواعيد والمهام والأهداف والعادات والملاحظات، أبحث في كل البيانات، أسجّل الماء والنوم والمزاج، أرتّب يومك تلقائياً، وأصنع لك تقارير PDF جاهزة للطباعة.`:`Hey ${S.name||'there'}! I'm your Smart Agent with full access to your planner. I can summarize your day/week, add/edit/delete events, tasks, goals, habits and notes, search everything, log water/sleep/mood, auto-plan your day, and generate printable PDF reports.`);
-    $('agMsgs').innerHTML=`<div class="ag-m a">${esc(w)}</div>`;
-    return;
-  }
-  $('agMsgs').innerHTML=hist.map(m=>{
-    const acts=(m.actions||[]).length?`<div class="ag-acts">${m.actions.map(a=>`<div class="ag-act${a.ok?'':' err'}">${a.ok?'✓':'⚠'} ${esc(a.msg)}</div>`).join('')}</div>`:'';
-    const pdfs=(m.pdfs||[]).filter(id=>pdfStore[id]).map(id=>`<div class="ag-pdfbox"><button type="button" class="btn pri" data-pdfopen="${id}">🖨 ${ar?'فتح / طباعة PDF':'Open / Print PDF'}</button><button type="button" class="btn" data-pdfdl="${id}">↓ ${ar?'تحميل التقرير':'Download'}</button></div>`).join('');
-    return `<div class="ag-m ${m.role==='user'?'u':'a'}">${esc(m.content)}${acts}${pdfs}</div>`;
-  }).join('');
-  $('agMsgs').scrollTop=1e9;
-}
-function openPanel(v){
-  $('agPanel').classList.toggle('on',v);
-  $('agScrim').classList.toggle('on',v);
-  if(v){updateStatus();renderQuick();renderMsgs();setTimeout(()=>$('agIn').focus(),180)}
-}
-
-// ---------- LOCAL FALLBACK AGENT ----------
-function runLocalAgent(text){
-  const S=getS(),ar=isAr(),td=today(),low=text.toLowerCase();
-  const actions=[],pdfs=[];
-  // PDF request
-  if(/pdf|تقرير|اطبع|طباع/i.test(text)){
-    const scope=/اليوم|today/i.test(text)?'today':'full';
-    const r=execTool('generate_pdf',{scope},actions,pdfs);
-    return {text:ar?`جهزت لك تقرير PDF جاهز (${scope==='today'?'اليوم':'شامل'}). اضغط الزر بالأسفل لفتحه وحفظه كـ PDF.`:`Your ${scope} PDF report is ready. Click below to open & save as PDF.`,actions,pdfs};
-  }
-  // Overdue
-  if(/متأخر|فاتت|overdue|slipped/i.test(text)){
-    const ov=getOverdue(S);
-    if(!ov.length)return {text:ar?'مفيش مهام متأخرة حالياً، ماشي تمام!':'No overdue items right now—you\'re on track!',actions,pdfs};
-    return {text:(ar?`عندك ${ov.length} حاجة متأخرة:\n`:`You have ${ov.length} overdue item(s):\n`)+ov.map(x=>`• ${x.title} (${x.date}${x.time?' '+x.time:''})`).join('\n'),actions,pdfs};
-  }
-  // Auto-plan
-  if(/رتّ?ب|جدول.*تلقائي|auto.?plan|plan my day/i.test(text)){
-    const r=execTool('auto_plan_day',{date:td},actions,pdfs);
-    return {text:(ar?`تم الترتيب التلقائي: ${r.placed.length} مهمة اتجدولت.\n`:`Auto-planned ${r.placed.length} task(s).\n`)+(r.placed.join('\n')||''),actions,pdfs};
-  }
-  // Summarize
-  if(/لخّ?ص|ملخص|يوم[يٍ]|أسبوع|summary|summarize/i.test(text)){
-    const D=ensureDaily(S,td),its=itemsOn(S,td),done=its.filter(i=>i.done).length,ov=getOverdue(S).length;
-    const msg=ar
-      ?`ملخص اليوم (${td}):\n• المنجز: ${done} من ${its.length}\n• الماء: ${D.water}/${S.water||8} كوبايات\n• الرياضة: ${(D.moves||[]).reduce((s,x)=>s+x.min,0)} دقيقة\n• المتأخر: ${ov}\n• الملاحظات المحفوظة: ${(S.notes||[]).length}\n\nللحصول على ذكاء كامل وتنفيذ أوامر معقدة، أضف مفتاح FreeModel API من أيقونة الإعدادات (⚙).`
-      :`Today summary (${td}):\n• Done: ${done}/${its.length}\n• Water: ${D.water}/${S.water||8} glasses\n• Movement: ${(D.moves||[]).reduce((s,x)=>s+x.min,0)} min\n• Overdue: ${ov}\n• Notes: ${(S.notes||[]).length}\n\nAdd your FreeModel API key in ⚙ settings for full AI agent reasoning.`;
-    return {text:msg,actions,pdfs};
-  }
-  // Water log
-  if(/ماء|مية|مياه|water|glass|كوباية/i.test(text)){
-    execTool('log_daily',{waterAdd:1},actions,pdfs);
-    return {text:ar?'سجّلتلك كوباية ماء إضافية!':'Logged +1 glass of water!',actions,pdfs};
-  }
-  // Minimum day
-  if(/الحد الأدنى|minimum day|يوم صعب/i.test(text)){
-    execTool('log_daily',{minimum:true},actions,pdfs);
-    return {text:ar?'فعّلت وضع يوم الحد الأدنى — 3 خطوات صغيرة بس النهارده.':'Minimum day mode is now on—just 3 tiny steps today.',actions,pdfs};
-  }
-  // Search
-  if(/^(ابحث|دور|search|find)\s+/i.test(text)){
-    const q=text.replace(/^(ابحث عن|ابحث|دور على|دور|search for|search|find)\s+/i,'').trim();
-    const r=execTool('search_all',{query:q},actions,pdfs);
-    const res=r.results||{};
-    const lines=[
-      ...(res.events||[]).map(e=>`📅 ${e.title} (${e.date||''} ${e.start||''})`),
-      ...(res.tasks||[]).map(t=>`☑ ${t.text} (${t.day})`),
-      ...(res.notes||[]).map(n=>`📝 ${n.text.slice(0,80)}`),
-      ...(res.goals||[]).map(g=>`🎯 ${g.text} (${g.area})`),
-      ...(res.habits||[]).map(h=>`🔁 ${h.name}`),
-    ];
-    return {text:lines.length?lines.join('\n'):(ar?`ملقتش نتائج لـ "${q}"`:`No matches for "${q}"`),actions,pdfs};
-  }
-  // Add note
-  if(/^(ملاحظة|فكرة|note|idea)[:\s]/i.test(text)){
-    execTool('add_note',{text:text.replace(/^(ملاحظة|فكرة|note|idea)[:\s]*/i,'')},actions,pdfs);
-    return {text:ar?'حفظت الملاحظة!':'Saved your note!',actions,pdfs};
-  }
-  // Add task fallback
-  if(/^(ضيف|أضف|مهمة|add|todo)\s+/i.test(text)){
-    const tx=text.replace(/^(ضيف مهمة|أضف مهمة|ضيف|أضف|مهمة|add task|add|todo)\s+/i,'').trim();
-    execTool('add_task',{text:tx,day:td},actions,pdfs);
-    return {text:ar?`أضفت المهمة: ${tx}`:`Added task: ${tx}`,actions,pdfs};
-  }
-  return {
-    text:ar
-      ?'أنا حالياً في الوضع المحلي لأن مفتاح FreeModel API غير مضاف بعد. أقدر الآن أساعدك بـ: «لخّص يومي»، «المهام المتأخرة»، «رتّب يومي تلقائياً»، «ابحث عن ...»، «ضيف مهمة ...»، «اصنع تقرير PDF»، أو «شربت مية». ولذكاء كامل ينفّذ كل الأوامر بحرية، اضغط ⚙ وأضف مفتاح FreeModel API.'
-      :'I\'m in local mode (no FreeModel API key saved yet). Right now I can handle: "summarize today", "overdue tasks", "auto-plan today", "search ...", "add task ...", "export PDF report", or "log water". Open ⚙ to add your FreeModel API key for full AI agent control.',
-    actions,pdfs
-  };
-}
-
-// ---------- FREEMODEL API AGENT LOOP ----------
-function sysPrompt(){
-  const S=getS(),ar=isAr();
-  const snap=execTool('get_planner_snapshot',{scope:'summary'},[],[]);
-  return `You are the Smart Agent embedded inside "Planner 2027". You are an active AGENT with full tool access to the user's planner data—NOT just a passive chatbot.
-Today is ${today()}, local time ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}.
-Language preference: ${ar?'Arabic (warm, clear Egyptian-friendly Arabic)':'English'}.
-User gender: ${S.gender==='m'?'male (use masculine Arabic forms)':S.gender==='f'?'female (use feminine Arabic forms)':'unspecified'}.
-Always use tools to read, search, add, edit, delete, log daily trackers, auto-plan the day, navigate views, or generate PDF reports when requested. Always confirm clearly what actions you took. If deleting or modifying an item by name, call search_all first to find its exact id.
-For PDF requests, call generate_pdf with clean structured sections (headings, items, or tables) or scope="full"/"today".
-Current planner snapshot: ${JSON.stringify(snap).slice(0,3500)}`;
-}
-
-async function callFreeModel(messages){
-  const cfg=getCfg();
-  const url=cfg.baseUrl.replace(/\/+$/,'')+'/chat/completions';
-  const body={model:cfg.model||'auto',messages,tools:TOOLS,tool_choice:'auto',temperature:0.4};
-  let resp=await fetch(url,{
-    method:'POST',
-    headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.apiKey},
-    body:JSON.stringify(body)
-  });
-  if(!resp.ok){
-    const txt=await resp.text().catch(()=>'');
-    throw new Error(`HTTP ${resp.status}: ${txt.slice(0,180)}`);
-  }
-  return resp.json();
-}
-
-async function runAgent(userText){
-  const cfg=getCfg();
-  if(!cfg.apiKey)return runLocalAgent(userText);
-  const actions=[],pdfs=[];
-  const conv=[
-    {role:'system',content:sysPrompt()},
-    ...hist.slice(-12).map(m=>({role:m.role,content:m.content})),
-    {role:'user',content:userText}
-  ];
-  for(let step=0;step<4;step++){
-    const data=await callFreeModel(conv);
-    const msg=data?.choices?.[0]?.message;
-    if(!msg)throw new Error('Empty response from API');
-    const calls=msg.tool_calls;
-    if(Array.isArray(calls)&&calls.length){
-      conv.push({role:'assistant',content:msg.content||null,tool_calls:calls});
-      for(const tc of calls){
-        let args={};
-        try{args=typeof tc.function.arguments==='string'?JSON.parse(tc.function.arguments||'{}'):(tc.function.arguments||{})}catch(e){}
-        const res=execTool(tc.function.name,args,actions,pdfs);
-        conv.push({role:'tool',tool_call_id:tc.id,content:JSON.stringify(res).slice(0,4000)});
-      }
-      continue;
-    }
-    return {text:msg.content||'',actions,pdfs};
-  }
-  return {text:isAr()?'تم تنفيذ الإجراءات المطلوبة.':'Done executing the requested actions.',actions,pdfs};
-}
-
-let busy=false;
-async function sendPrompt(text){
-  text=String(text||'').trim();if(!text||busy)return;
-  busy=true;$('agIn').value='';
-  hist.push({role:'user',content:text});saveHist();renderMsgs();
-  const waitEl=document.createElement('div');
-  waitEl.className='ag-m a';
-  waitEl.textContent=isAr()?'جاري التفكير والتنفيذ…':'Working on it…';
-  $('agMsgs').appendChild(waitEl);$('agMsgs').scrollTop=1e9;
-  try{
-    const res=await runAgent(text);
-    hist.push({role:'assistant',content:res.text||'✓',actions:res.actions,pdfs:res.pdfs});
-  }catch(e){
-    const fallback=runLocalAgent(text);
-    hist.push({
-      role:'assistant',
-      content:(isAr()?`تعذّر الاتصال بـ FreeModel (${e.message}).\n\nالنتيجة من الوضع المحلي:\n`:`FreeModel error (${e.message}).\n\nLocal fallback:\n`)+fallback.text,
-      actions:fallback.actions,pdfs:fallback.pdfs
-    });
-  }
-  saveHist();renderMsgs();updateStatus();busy=false;
-}
-
-// ---------- EVENTS ----------
-$('agFab').onclick=()=>openPanel(!$('agPanel').classList.contains('on'));
-$('agCloseBtn').onclick=()=>openPanel(false);
-$('agScrim').onclick=()=>openPanel(false);
-function syncPresetHighlight(u){
-  const norm=String(u||'').replace(/\/+$/,'').toLowerCase();
-  document.querySelectorAll('#agPresets [data-url]').forEach(b=>{
-    b.setAttribute('aria-pressed',b.dataset.url.replace(/\/+$/,'').toLowerCase()===norm);
-  });
-}
-$('agPresets').onclick=e=>{
-  const b=e.target.closest('[data-url]');if(!b)return;
-  $('agBase').value=b.dataset.url;
-  if(!$('agModel').value.trim())$('agModel').value=b.dataset.model||'auto';
-  syncPresetHighlight(b.dataset.url);
-};
-$('agBase').addEventListener('input',e=>syncPresetHighlight(e.target.value));
-$('agCfgBtn').onclick=()=>{
-  const c=getCfg();
-  $('agBase').value=c.baseUrl||'https://api.freemodel.dev/v1';
-  $('agKey').value=c.apiKey||'';
-  $('agModel').value=c.model||'auto';
-  syncPresetHighlight($('agBase').value);
-  $('agCfg').classList.toggle('on');
-};
-$('agSaveCfg').onclick=()=>{
-  const c={baseUrl:$('agBase').value.trim()||'https://api.freemodel.dev/v1',apiKey:$('agKey').value.trim(),model:$('agModel').value.trim()||'auto'};
-  saveCfg(c);updateStatus();
-  $('agCfgMsg').textContent=isAr()?'تم حفظ الإعدادات محلياً في متصفحك ✓':'Saved locally in your browser ✓';
-};
-$('agTestCfg').onclick=async()=>{
-  const c={baseUrl:$('agBase').value.trim()||'https://api.freemodel.dev/v1',apiKey:$('agKey').value.trim(),model:$('agModel').value.trim()||'auto'};
-  if(!c.apiKey){$('agCfgMsg').textContent=isAr()?'أدخل مفتاح API أولاً':'Enter an API key first';return}
-  saveCfg(c);updateStatus();
-  $('agCfgMsg').textContent=isAr()?'جاري الاختبار…':'Testing…';
-  try{
-    const url=c.baseUrl.replace(/\/+$/,'')+'/chat/completions';
-    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+c.apiKey},body:JSON.stringify({model:c.model||'auto',messages:[{role:'user',content:'Reply with OK'}],max_tokens:12})});
-    if(!r.ok)throw new Error('HTTP '+r.status);
-    $('agCfgMsg').textContent=isAr()?'الاتصال يعمل بنجاح ✓':'Connection works ✓';
-  }catch(e){
-    $('agCfgMsg').textContent=(isAr()?'فشل الاتصال: ':'Connection failed: ')+e.message;
-  }
-};
-$('agClrBtn').onclick=()=>{hist=[];saveHist();renderMsgs()};
-$('agForm').onsubmit=e=>{e.preventDefault();sendPrompt($('agIn').value)};
-$('agQuick').onclick=e=>{const b=e.target.closest('[data-q]');if(b)sendPrompt(b.dataset.q)};
-$('agMsgs').onclick=e=>{
-  const o=e.target.closest('[data-pdfopen]');if(o){openPdf(o.dataset.pdfopen);return}
-  const d=e.target.closest('[data-pdfdl]');if(d){downloadPdfHtml(d.dataset.pdfdl);return}
-};
-
-// Browser SpeechRecognition fallback for mic button in Agent
-let rec=null;
-$('agMic').onclick=()=>{
-  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SR){$('agIn').focus();return}
-  if(rec){try{rec.stop()}catch(e){}return}
-  rec=new SR();rec.lang=isAr()?'ar-EG':'en-US';rec.interimResults=true;
-  $('agMic').classList.add('live');
-  rec.onresult=e=>{
-    const txt=[...e.results].map(r=>r[0].transcript).join(' ');
-    $('agIn').value=txt;
-  };
-  rec.onend=()=>{
-    $('agMic').classList.remove('live');rec=null;
-    if($('agIn').value.trim())sendPrompt($('agIn').value);
-  };
-  rec.onerror=()=>{$('agMic').classList.remove('live');rec=null};
-  try{rec.start()}catch(e){$('agMic').classList.remove('live');rec=null}
-};
-
-// Refresh badge periodically
-setInterval(updateStatus,30000);
-updateStatus();renderQuick();renderMsgs();
-})();
-</script>
-
 </body>
 </html>
