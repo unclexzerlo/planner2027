@@ -1851,7 +1851,7 @@ async function callOneModel(prov,model,messages){
     let resp=null;
     for(let attempt=0;;attempt++){
       try{resp=await Promise.race([timeout,fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+prov.apiKey.trim()},body:JSON.stringify(body)})])}
-      catch(e){throw new Error(e.name==='AbortError'?(isAr()?'انتهت المهلة':'timeout'):(isAr()?'تعذّر الوصول (شبكة/CORS)':'unreachable (network/CORS)'))}
+      catch(e){throw new Error(e.name==='AbortError'?(isAr()?'انتهت المهلة':'timeout'):(isAr()?'المزوّد مش بيسمح بالاتصال من المتصفح (CORS) — محتاج سيرفر وسيط':'provider blocks browser calls (CORS) — needs a proxy'))}
       if(resp.status!==503)break;
       let raw='';try{raw=await resp.text()}catch(e){}
       const queueFull=/LX-503-QUEUE/i.test(raw)||/admission queue is full/i.test(raw)||/service is busy/i.test(raw);
