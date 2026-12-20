@@ -1845,7 +1845,7 @@ async function callOneModel(prov,model,messages){
     return data;
   }
   const url=safeBase(prov.baseUrl)+'/chat/completions';
-  const msgs=prov.noSystem?(messages||[]).map(m=>m&&m.role==='system'?{role:'user',content:m.content}:m):messages;
+  const msgs=prov.noSystem?[].concat(messages||[]).filter(m=>m&&m.role!=='system').slice(-1):messages;
   const body={model,messages:msgs,stream:false};
   if(!prov.noTools)body.temperature=0.4;
   if(Array.isArray(TOOLS)&&TOOLS.length&&!prov.noTools){body.tools=TOOLS;body.tool_choice='auto'}
