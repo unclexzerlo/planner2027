@@ -711,7 +711,7 @@ let view=(location.hash||'#today').slice(1),weekOff=0,filt=new Set([...Object.ke
 
 function save(){S.updated=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}clearTimeout(saveT);if(dbReady&&docRef)saveT=setTimeout(()=>docRef.set({json:JSON.stringify(S),updated:S.updated}).then(()=>$('sync').textContent=t('synced')).catch(()=>{}),700);checkMedals()}
 function toast(s){const e=$('toast');e.textContent=s;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2400)}
-function day(d=today()){const x=S.daily[d]||(S.daily[d]={});for(const[k,v]of Object.entries({water:0,steps:0,mood:null,minimum:false,supps:{},sleep:null,moves:[],ok:{},skip:{},feel:null,checks:{}}))if(x[k]===undefined)x[k]=typeof v==='object'&&v?JSON.parse(JSON.stringify(v)):v;return x}
+function day(d=today()){if(!S.daily||typeof S.daily!=='object')S.daily={};const x=S.daily[d]||(S.daily[d]={});for(const[k,v]of Object.entries({water:0,steps:0,mood:null,minimum:false,supps:{},sleep:null,moves:[],ok:{},skip:{},feel:null,checks:{}}))if(x[k]===undefined)x[k]=typeof v==='object'&&v?JSON.parse(JSON.stringify(v)):v;return x}
 function applySkin(){document.documentElement.dataset.skin=S.skin;
 if(S.skin==='custom'&&S.customSkin){const r=document.documentElement.style;r.setProperty('--bg',S.customSkin.bg||'#141024');r.setProperty('--b1',S.customSkin.b1||'#ff6b9d');r.setProperty('--b2',S.customSkin.b2||'#4f46e5');r.setProperty('--b3',S.customSkin.bg||'#141024');r.setProperty('--acc',S.customSkin.acc||'#ff6b9d');r.setProperty('--pop',S.customSkin.pop||'#ffe0f0');r.setProperty('--on',S.customSkin.pop||'#ffe0f0');r.setProperty('--onInk','#141024');r.setProperty('--custom-bg',S.customSkin.bg||'#141024');r.setProperty('--custom-b1',S.customSkin.b1||'#ff6b9d')}
 else if(S.skin!=='custom'){['--bg','--b1','--b2','--b3','--acc','--pop','--on','--onInk'].forEach(v=>document.documentElement.style.removeProperty(v))}$('logo').textContent=(S.name||'P')[0].toUpperCase();$('brandName').textContent=S.name?t('plannerOf',{n:S.name}):t('myPlanner')}
@@ -1053,17 +1053,17 @@ async function ask(q){
  if(!online){toast(t('coachNoProvider'));return}
  if(busy)return;busy=true;
  const c=CO[coach]||COACHES[0],hist=(S.chats[coach]||[]).slice(-16);hist.push({role:'user',content:q});S.chats[coach]=hist;renderCoach();
- const D=day(),ctx=`Their planner today (${today()}): name ${S.name||'unknown'}; focus ${S.focus.join(', ')||'balance'}; life: ${(S.role||[]).map(k=>L['r_'+k][0]).join(', ')||'not said'}; usual week: ${(S.about||'').slice(0,400)||'not said'}; goals: ${AREAS.flatMap(([id])=>(S.goals[id]||[]).filter(g=>!g.sample&&!g.done).map(g=>gtx(g))).slice(0,12).join('; ')||'none yet'}; habits: ${S.habits.map(h=>h.name).join('; ')||'none'}; wakes ${S.wake}, sleeps ${S.bed}; mood ${D.mood!=null?L['mo'+D.mood][0]:'not logged'}; water ${D.water}/${S.water}; moved ${D.moves.reduce((s,x)=>s+x.min,0)} min; today's plan: ${itemsOn(today()).map(i=>(i.t||'')+' '+i.title).join('; ')||'empty'}.`;
- const msgs=[{role:'system',content:coachSys(coach,ctx)},...hist.map(m=>({role:m.role,content:m.content}))];
  const el=document.createElement('div');el.className='m a';el.textContent='…';$('msgs').appendChild(el);
  try{
+  const D=day(),ctx=`Their planner today (${today()}): name ${S.name||'unknown'}; focus ${S.focus.join(', ')||'balance'}; life: ${(S.role||[]).map(k=>L['r_'+k][0]).join(', ')||'not said'}; usual week: ${(S.about||'').slice(0,400)||'not said'}; goals: ${AREAS.flatMap(([id])=>(S.goals[id]||[]).filter(g=>!g.sample&&!g.done).map(g=>gtx(g))).slice(0,12).join('; ')||'none yet'}; habits: ${S.habits.map(h=>h.name).join('; ')||'none'}; wakes ${S.wake}, sleeps ${S.bed}; mood ${D.mood!=null?L['mo'+D.mood][0]:'not logged'}; water ${D.water}/${S.water}; moved ${D.moves.reduce((s,x)=>s+x.min,0)} min; today's plan: ${itemsOn(today()).map(i=>(i.t||'')+' '+i.title).join('; ')||'empty'}.`;
+  const msgs=[{role:'system',content:coachSys(coach,ctx)},...hist.map(m=>({role:m.role,content:m.content}))];
   let text='';
   if(sample){const r=await sample(msgs,{cache:false,onText:({text})=>{el.textContent=text;$('msgs').scrollTop=1e9}});text=(r&&r.text)||''}
   else if(window.__plannerAsk){text=await window.__plannerAsk(msgs);el.textContent=text||'…';$('msgs').scrollTop=1e9}
   if(!text)throw new Error('empty reply');
   hist.push({role:'assistant',content:text});save()
  }catch(e){el.textContent=t(e&&e.code==='rate_limited'?'busyC':'failC');hist.pop()}
- busy=false;renderCoach()}
+ finally{busy=false;renderCoach()}}
 
 /* ---------- GOALS ---------- */
 function arc(r0,r1,a0,a1){const p=(r,a)=>(r*Math.cos(a)).toFixed(2)+' '+(r*Math.sin(a)).toFixed(2);const lg=a1-a0>Math.PI?1:0;return `M${p(r0,a0)}L${p(r1,a0)}A${r1} ${r1} 0 ${lg} 1 ${p(r1,a1)}L${p(r0,a1)}A${r0} ${r0} 0 ${lg} 0 ${p(r0,a0)}Z`}
