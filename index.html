@@ -1845,7 +1845,8 @@ async function callOneModel(prov,model,messages){
     return data;
   }
   const url=safeBase(prov.baseUrl)+'/chat/completions';
-  const body={model,messages,stream:false,temperature:0.4};
+  const body={model,messages,stream:false};
+  if(!prov.noTools)body.temperature=0.4;
   if(Array.isArray(TOOLS)&&TOOLS.length&&!prov.noTools){body.tools=TOOLS;body.tool_choice='auto'}
   let tmr;const timeout=new Promise((_,rej)=>{tmr=setTimeout(()=>rej(Object.assign(new Error(isAr()?'انتهت المهلة':'timeout'),{name:'AbortError'})),30000)});
   try{
