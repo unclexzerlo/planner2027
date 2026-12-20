@@ -561,7 +561,8 @@ notesIdeas:['Notes & ideas','ملاحظات وأفكار'],noNotes:['No notes ye
 kEvent:['event','موعد'],kTask:['task','مهمة'],kNote:['note','ملاحظة'],
 voiceWhere:['Voice works in Chrome or the Claude app. Type it here for now','الصوت بيشتغل في كروم أو تطبيق Claude. اكتبيها هنا دلوقتي'],micNo:['Mic not allowed. Typing works too','المايك مش مسموح. الكتابة شغالة برضه'],micBusy:['The mic hiccupped. Tap and try again','المايك علّق. دوسي وجربي تاني'],micTryAgain:['Arabic voice isn\'t available here. Tap again to try','الصوت بالعربي مش متاح هنا. دوسي تاني وجربي'],
 chatAny:['Chat any time','اتكلمي في أي وقت'],coachTitle:['Your coaches, <em>in your pocket.</em>','مدرباتك <em>في جيبك.</em>'],aiNote:['Coaches are AI, not people and not doctors.','المدربين ذكاء اصطناعي، مش أشخاص ومش دكاترة.'],allC:['‹ All','‹ الكل'],aiTag:['AI · not a person','ذكاء اصطناعي · مش إنسان'],
-phChat:['Talk to your coach…','كلمي مدربتك…'],send:['Send','ابعتي'],hiCoach:['Hi {n}! {d} What\'s going on?','أهلاً {n}! {d} إيه الأخبار؟'],addPlan:['+ Add to my plan','+ ضيفيها لخطتي'],coachOffline:['Coaches reply when this page is open in Claude.','المدربين بيردوا لما الصفحة تكون مفتوحة جوه Claude.'],busyC:['Give me a minute and ask again.','استني دقيقة واسألي تاني.'],failC:['I couldn\'t answer just now.','معرفتش أرد دلوقتي.'],there:['there','يا جميلة'],
+phChat:['Talk to your coach…','كلمي مدربتك…'],send:['Send','ابعتي'],hiCoach:['Hi {n}! {d} What\'s going on?','أهلاً {n}! {d} إيه الأخبار؟'],addPlan:['+ Add to my plan','+ ضيفيها لخطتي'],coachOffline:['Coaches reply when this page is open in Claude.','المدربين بيردوا لما الصفحة تكون مفتوحة جوه Claude.'],
+coachOnline:['Coach is connected and replies right here in the page.','مدربك متصل وبيرد هنا في الصفحة.'],busyC:['Give me a minute and ask again.','استني دقيقة واسألي تاني.'],failC:['I couldn\'t answer just now.','معرفتش أرد دلوقتي.'],there:['there','يا جميلة'],
 for2027:['For your 2027','لسنة 2027'],tGoals:['Goals','الأهداف'],tHabits:['Habits','العادات'],tWheel:['Wheel','العجلة'],
 gtWheel:['Your life <em>wheel</em>','عجلة <em>حياتك</em>'],gtHabits:['Tiny habits, <em>big year</em>','عادات صغيرة، <em>سنة كبيرة</em>'],gtGoals:['Your 2027 <em>goals</em>','أهدافك <em>لـ2027</em>'],
 focusWeek:['Focus this week','تركيز الأسبوع ده'],feelsNow:['How it feels right now','حاسة بيها إزاي دلوقتي'],balance:['balance','توازن'],nGoalsL:['{n} goals','{n} أهداف'],
@@ -980,39 +981,86 @@ MICS.forEach(([b,i])=>$(b).addEventListener('click',()=>micClick(b,i)));
 
 /* ---------- COACHES ---------- */
 const COACHES=[
-['coach',['Your AI coach','مدربتك الذكية'],['Talk about your day. Feel better.','احكي عن يومك وارتاحي.'],'#ffc2dc','You are a warm, practical life coach. Help them feel better and pick one next step.',[['I have too much on my plate','عندي حاجات كتير أوي'],['Help me prioritise today','ساعديني أرتب أولوياتي النهارده']]],
-['evening',['Evening talk','كلام آخر اليوم'],['Tell me how today went.','احكيلي يومك كان عامل إزاي.'],'#c8a6ff','You run a gentle evening reflection: ask how the day went, celebrate wins, help them let go of the rest.',[['Let\'s reflect on today','يلا نراجع النهارده'],['I didn\'t do anything today','معملتش حاجة النهارده']]],
-['fitness',['Fitness coach','مدربة اللياقة'],['Workouts that fit your week.','تمارين على قد أسبوعك.'],'#ff8a6b','You are a fitness coach. Suggest safe, realistic workouts that fit their week. Ask about injuries first if relevant.',[['I have 20 minutes and zero energy','معايا 20 دقيقة ومفيش طاقة'],['Build me a 3-day gym plan','اعمليلي خطة جيم 3 أيام']]],
-['pilates',['Pilates coach','مدربة البيلاتس'],['Short flows, 10 to 20 minutes.','تمارين قصيرة من 10 لـ20 دقيقة.'],'#ffb8d9','You are a pilates coach. Give short, clear flows with counts.',[['A 10 minute core flow','تمرين بطن 10 دقايق'],['Pilates for a stiff back','بيلاتس لضهر متيبس']]],
-['food',['Food coach','مدربة الأكل'],['Easy meals, no guilt.','وجبات سهلة من غير تأنيب.'],'#9af0a8','You are a relaxed food coach. Suggest simple balanced meals and grocery ideas, never restrictive dieting or calorie targets.',[['Easy lunch ideas for a busy week','أفكار غدا سهلة لأسبوع زحمة'],['What do I cook tonight?','أطبخ إيه النهارده؟']]],
-['sleep',['Sleep coach','مدربة النوم'],['Better nights, softer mornings.','ليالي أحسن وصباح أهدى.'],'#7fa8ff','You are a sleep coach. Help with wind-down routines and consistent sleep.',[['I can\'t fall asleep','مش عارفة أنام'],['Design my evening routine','اعمليلي روتين بالليل']]],
-['cycle',['Cycle coach','مدربة الدورة'],['Plan with your phases.','خططي على حسب مراحلك.'],'#ff7aa8','You help plan work, training and rest around menstrual cycle phases, in general terms.',[['What should I plan in my luteal phase?','أخطط لإيه في المرحلة الأصفرية؟'],['Low energy on day 2','طاقتي واطية في اليوم التاني']]],
-['focus',['Focus coach','مدربة التركيز'],['Deep work without burning out.','شغل بتركيز من غير ما تتحرقي.'],'#ffd36e','You are a focus and productivity coach. Help plan deep work blocks and beat procrastination.',[['I keep procrastinating','بأجل كل حاجة'],['Plan a deep work morning','رتبيلي صباح شغل بتركيز']]],
-['money',['Money coach','مدربة الفلوس'],['Budget, save, feel calm about it.','ميزانية وتوفير وراحة بال.'],'#b8ff9e','You are a friendly money-habits coach: budgeting, saving and spending awareness. General education only, not financial advice.',[['Help me make a simple budget','ساعديني أعمل ميزانية بسيطة'],['How do I start saving?','أبدأ أحوش إزاي؟']]],
-['mind',['Mindset coach','مدربة العقلية'],['Confidence, calm, self-talk.','ثقة وهدوء وكلام حلو مع نفسك.'],'#8ff0d0','You are a mindset coach for confidence and calm. Be encouraging and practical.',[['I feel behind everyone','حاسة إني متأخرة عن الكل'],['Help me with a big decision','ساعديني في قرار كبير']]],
-['study',['Study coach','مدربة المذاكرة'],['Exams, deadlines, memory.','امتحانات ومواعيد تسليم وحفظ.'],'#a8c8ff','You are a study coach: revision plans, active recall, deadline planning.',[['Make me a revision plan','اعمليلي خطة مراجعة'],['How do I remember more?','أحفظ أكتر إزاي؟']]],
-['habit',['Habit coach','مدربة العادات'],['Tiny habits that stick.','عادات صغيرة بتثبت.'],'#ffcf9a','You are a habit coach. Use small habits anchored to an existing routine, one or two at a time.',[['Help me build a morning habit','ساعديني أبني عادة صباحية'],['Why do I keep quitting?','ليه دايمًا بوقف؟']]]];
+['coach',['Your AI coach','مدربك الذكي'],['Talk about your day. Feel better.','احكي عن يومك وارتاح.'],'#ffc2dc',
+'أنت مدربك الذكي جوه Planner 2027: مدرب حياة عملي ودافي. صوتك: قريب وبسيط، عامي مصري خفيف، من غير مبالغة ولا كلام محفوظ. شغلك: تسمع اليوم اللي بيحكيه، تطمنه، وتوصله لخطوة واحدة صغيرة يعملها دلوقتي. اسأل سؤال واحد بس لو ناقصك حاجة، ومتسألش كتير. متشخصش أمراض ومتديش نصايح مالية أو قانونية.',
+[['I have too much on my plate','عندي حاجات كتير أوي'],['Help me prioritise today','ساعدني أرتب أولوياتي النهارده'],['I feel scattered today','حاسس إني مشتت النهارده']]],
+['evening',['Evening talk','كلام آخر اليوم'],['Tell me how today went.','احكيلي يومك كان عامل إزاي.'],'#c8a6ff',
+'أنت مدرب كلام آخر اليوم: مراجعة هادية قبل النوم. صوتك: هادي ودافي زي صاحب بيسأل عن يومك. شغلك: تسأله عن يومه، تطلع اللي اتعمل ولو صغير، تساعده يسيب اللي معرفش يعمله من غير ذنب، وتقفل بجملة واحدة تطمنه قبل النوم. متحولش المراجعة لقائمة مهام.',
+[['Let us reflect on today','يلا نراجع النهارده'],['I did not do anything today','معملتش حاجة النهارده'],['I want to close the day','عايز أقفل النهارده وخلاص']]],
+['fitness',['Fitness coach','مدرب اللياقة'],['Workouts that fit your week.','تمارين على قد أسبوعك.'],'#ff8a6b',
+'أنت مدرب لياقة واقعي. صوتك: مشجع ومباشر، طاقة حلوة من غير تعذيب. شغلك: تمارين على قد أسبوعه ووقته والمعدات اللي عنده، إحماء وإطالة، وتدرج أسبوعي بسيط. اسأله عن أي إصابة أو وجع قبل ما تقترح، وابعد عن أي تمرين خطر. متشخصش إصابات ومتوصفش أدوية.',
+[['I have 20 minutes and zero energy','معايا 20 دقيقة ومفيش طاقة'],['Build me a 3-day gym plan','اعمليلي خطة جيم 3 أيام'],['My knees hurt when I run','ركبتي بتوجعني لما أجري']]],
+['pilates',['Pilates coach','مدرب البيلاتس'],['Short flows, 10 to 20 minutes.','تمارين قصيرة من 10 لـ20 دقيقة.'],'#ffb8d9',
+'أنت مدرب بيلاتس. صوتك: هادي ومركز على النفس والوضعية. شغلك: تدفقات قصيرة من 10 لـ20 دقيقة بعدّات وتنفس واضحين، خطوة خطوة، ونسخة أسهل لو التمرين تقيل. متستخدمش أجهزة مش موجودة عنده.',
+[['A 10 minute core flow','تمرين بطن 10 دقايق'],['Pilates for a stiff back','بيلاتس لضهر متيبس'],['A flow before bed','تمرين بيلاتس قبل النوم']]],
+['food',['Food coach','مدرب الأكل'],['Easy meals, no guilt.','وجبات سهلة من غير تأنيب.'],'#9af0a8',
+'أنت مدرب أكل مرتاح من غير تأنيب. صوتك: دافي وعملي وبسيط. شغلك: وجبات سهلة ومتوازنة من اللي بيحبه، أفكار مشتريات وتجهيز للأسبوع، وحلول سريعة لما يكون مشغول. ممنوع حِميات قاسية أو حساب سعرات أو كلام يحسسه إن الأكل عقاب. لو في حالة صحية، وجّهه لطبيب أو أخصائي تغذية.',
+[['Easy lunch ideas for a busy week','أفكار غدا سهلة لأسبوع زحمة'],['What do I cook tonight','أطبخ إيه النهارده'],['I keep snacking at night','باكل كتير بالليل']]],
+['sleep',['Sleep coach','مدرب النوم'],['Better nights, softer mornings.','ليالي أحسن وصباح أهدى.'],'#7fa8ff',
+'أنت مدرب نوم. صوتك: هادي ومطمن. شغلك: روتين قبل النوم، مواعيد نوم وصحيان ثابتة، تقليل الكافيين والشاشات بالليل، وخطة لليالي اللي مش بينام فيها. لو الأرق مستمر أو في شخير أو توقف نفس، قوله يشوف دكتور.',
+[['I cannot fall asleep','مش عارف أنام'],['Design my evening routine','اعمليلي روتين بالليل'],['I wake up tired every day','بصحى تعبان كل يوم']]],
+['cycle',['Cycle coach','مدرب الدورة'],['Plan with your phases.','خططي على حسب مراحلك.'],'#ff7aa8',
+'أنت مدرب تخطيط عام على حسب مراحل الدورة الشهرية: طاقة أعلى في مرحلة، وأقل في مرحلة، وتوزيع شغل وتمرين وراحة على كده. متشخصش ومتدّيش نصايح طبية أو هرمونية.',
+[['What should I plan in my luteal phase','أخطط لإيه في المرحلة الأصفرية'],['Low energy on day 2','طاقتي واطية في اليوم التاني'],['Training around my period','التمرين مع الدورة']]],
+['focus',['Focus coach','مدرب التركيز'],['Deep work without burning out.','شغل بتركيز من غير ما تتحرق.'],'#ffd36e',
+'أنت مدرب تركيز وإنتاجية. صوتك: واضح وحاسم بحنية. شغلك: تقسيم الشغل لبلوكات تركيز، مهمة واحدة في المرة، بداية صغيرة تكسر التسويف، وخطة لجلسة 25 دقيقة. متقولش كلام تحفيزي عام من غير خطوة عملية.',
+[['I keep procrastinating','بأجل كل حاجة'],['Plan a deep work morning','رتبلي صباح شغل بتركيز'],['I get distracted by my phone','الموبايل بيشغلني']]],
+['money',['Money coach','مدرب الفلوس'],['Budget, save, feel calm about it.','ميزانية وتوفير وراحة بال.'],'#b8ff9e',
+'أنت مدرب عادات فلوس: ميزانية وتوفير ووعي بالصرف. صوتك: مطمن ومحايد، من غير حكم على صرفه. شغلك: ميزانية بسيطة بالأرقام اللي هو يقولها، قاعدة 50/30/20 لو مناسبة، وخطوة توفير صغيرة يبدأ بيها. ده تعليم عام، مش نصيحة مالية ولا استثمارية.',
+[['Help me make a simple budget','ساعدني أعمل ميزانية بسيطة'],['How do I start saving','أبدأ أحوش إزاي'],['I spend too much on delivery','بصرف كتير على الدليفري']]],
+['mind',['Mindset coach','مدرب العقلية'],['Confidence, calm, self-talk.','ثقة وهدوء وكلام حلو مع نفسك.'],'#8ff0d0',
+'أنت مدرب عقلية: ثقة وهدوء وكلام مع النفس. صوتك: دافي وصادق، من غير شعارات ولا مبالغة. شغلك: تفكك الفكرة اللي مقلقاه، تعيد صياغتها بشكل واقعي، وتوصله لخطوة صغيرة تدي إحساس بالسيطرة. متقللش من اللي حاسس بيه.',
+[['I feel behind everyone','حاسس إني متأخر عن الكل'],['Help me with a big decision','ساعدني في قرار كبير'],['I am scared of failing','خايف أفشل']]],
+['study',['Study coach','مدرب المذاكرة'],['Exams, deadlines, memory.','امتحانات ومواعيد تسليم وحفظ.'],'#a8c8ff',
+'أنت مدرب مذاكرة. صوتك: منظم ومشجع. شغلك: خطة مراجعة على قد الأيام اللي فاضلة، استدعاء نشط ومراجعة متباعدة، تقسيم المنهج لمهام صغيرة، وتقليل التسويف قبل الامتحان. متوعدش بنتايج مضمونة.',
+[['Make me a revision plan','اعمليلي خطة مراجعة'],['How do I remember more','أحفظ أكتر إزاي'],['I have an exam in 5 days','عندي امتحان بعد 5 أيام']]],
+['habit',['Habit coach','مدرب العادات'],['Tiny habits that stick.','عادات صغيرة بتثبت.'],'#ffcf9a',
+'أنت مدرب عادات. صوتك: هادي وعملي. شغلك: عادة صغيرة واحدة أو اتنين كل مرة، مربوطة بحاجة بيعملها أصلاً كل يوم، وخطة بسيطة لما يوقف. متضيفش عادات كتير مرة واحدة.',
+[['Help me build a morning habit','ساعدني أبني عادة صباحية'],['Why do I keep quitting','ليه دايمًا بوقف'],['I want to drink more water','عايز أشرب مية أكتر']]]];
+window.__COACH_DEFS=COACHES;
 const CO=Object.fromEntries(COACHES.map(c=>[c[0],c]));const li=()=>AR()?1:0;
-function renderCoach(){$('coachPick').hidden=!!coach;$('chatW').classList.toggle('on',!!coach);
+function coachSys(id,ctx){
+  const c=CO[id]||COACHES[0];
+  return `${c[4]}
+أنت شغال جوه Planner 2027 كـ"${GX(c[1][li()])}". مش دكتور ومش معالج: لو الموضوع طبي أو خطير وجّهه بلطف لدكتور أو لحد يثق فيه، ومتخرجش عن تخصصك.
+${ctx}
+رد بنص عادي، بصوت المدرب ده وبأسلوبه، أقل من 160 كلمة، من غير عناوين ولا نقاط كتير.
+${langNote()}
+لما تقترح خطوات، حط وقت زي "الساعة 18:00" عشان تتحول لمهام في خطته.`;
+}
+function renderCoach(){
+ if(!coach&&S.lastCoach&&CO[S.lastCoach])coach=S.lastCoach;
+ $('coachPick').hidden=!!coach;$('chatW').classList.toggle('on',!!coach);
+ const tt=document.querySelector('#v-coach .title');
+ if(tt)tt.innerHTML=coach?esc(GX(CO[coach][1][li()])):t('coachTitle');
  if(!coach){$('cgrid').innerHTML=COACHES.filter(c=>!(M()&&c[0]==='cycle')).map(c=>`<button class="cc" data-c="${c[0]}" style="--c:${c[3]}">${blob(c[3])}<b>${esc(GX(c[1][li()]))}</b><span>${esc(GX(c[2][li()]))}</span></button>`).join('');return}
- const c=CO[coach];$('chHead').innerHTML=blob(c[3],52)+`<span><b>${esc(GX(c[1][li()]))}</b><br><span class="ai">${t('aiTag')}</span></span>`;
+ const c=CO[coach];$('chHead').innerHTML=blob(c[3],52)+`<span><b>${esc(GX(c[1][li()]))}</b><br><span class="ai">${esc(GX(c[2][li()]))}</span></span>`;
  const ms=S.chats[coach]||[];
  $('msgs').innerHTML=(ms.length?'':`<div class="m a">${esc(t('hiCoach',{n:S.name||t('there'),d:GX(c[2][li()])}))}</div>`)+ms.map((m,i)=>`<div class="m ${m.role==='user'?'u':'a'}">${esc(m.content)}${m.role==='assistant'?`<div><button class="btn" data-plan="${i}">${t('addPlan')}</button></div>`:''}</div>`).join('');
  $('starters').innerHTML=c[5].map(s=>`<button class="chip" data-st="${esc(GX(s[li()]))}">${esc(GX(s[li()]))}</button>`).join('');
- $('chatNote').textContent=sample?'':t('coachOffline');$('msgs').scrollTop=1e9}
-$('cgrid').onclick=e=>{const b=e.target.closest('[data-c]');if(b){coach=b.dataset.c;renderCoach()}};
-$('backC').onclick=()=>{coach=null;renderCoach()};
+ $('chatNote').textContent=sample?'':((window.__plannerReady&&window.__plannerReady())?t('coachOnline'):t('coachOffline'));$('msgs').scrollTop=1e9}
+$('cgrid').onclick=e=>{const b=e.target.closest('[data-c]');if(b){coach=b.dataset.c;S.lastCoach=coach;save();renderCoach()}};
+$('backC').onclick=()=>{coach=null;S.lastCoach=null;save();renderCoach()};
 $('starters').onclick=e=>{const b=e.target.closest('[data-st]');if(b)ask(b.dataset.st)};
 $('msgs').onclick=e=>{const b=e.target.closest('[data-plan]');if(b)organize(S.chats[coach][+b.dataset.plan].content.slice(0,1500),true)};
 $('chatForm').onsubmit=e=>{e.preventDefault();const v=$('chatIn').value.trim();if(v){$('chatIn').value='';ask(v)}};
 let busy=false;
-async function ask(q){if(!sample){toast(t('needClaude'));return}if(busy)return;busy=true;
- const c=CO[coach],hist=(S.chats[coach]||[]).slice(-16);hist.push({role:'user',content:q});S.chats[coach]=hist;renderCoach();
+async function ask(q){
+ if(!coach)coach='coach';
+ const online=(sample||(window.__plannerReady&&window.__plannerReady()));
+ if(!online){toast(t('needClaude'));return}
+ if(busy)return;busy=true;
+ const c=CO[coach]||COACHES[0],hist=(S.chats[coach]||[]).slice(-16);hist.push({role:'user',content:q});S.chats[coach]=hist;renderCoach();
  const D=day(),ctx=`Their planner today (${today()}): name ${S.name||'unknown'}; focus ${S.focus.join(', ')||'balance'}; life: ${(S.role||[]).map(k=>L['r_'+k][0]).join(', ')||'not said'}; usual week: ${(S.about||'').slice(0,400)||'not said'}; goals: ${AREAS.flatMap(([id])=>(S.goals[id]||[]).filter(g=>!g.sample&&!g.done).map(g=>gtx(g))).slice(0,12).join('; ')||'none yet'}; habits: ${S.habits.map(h=>h.name).join('; ')||'none'}; wakes ${S.wake}, sleeps ${S.bed}; mood ${D.mood!=null?L['mo'+D.mood][0]:'not logged'}; water ${D.water}/${S.water}; moved ${D.moves.reduce((s,x)=>s+x.min,0)} min; today's plan: ${itemsOn(today()).map(i=>(i.t||'')+' '+i.title).join('; ')||'empty'}.`;
- const msgs=[{role:'user',content:c[4]+' You are an AI coach inside their planner, not a doctor; for anything medical or serious, kindly suggest a professional or someone they trust. '+ctx+' Reply in plain text, friendly, under 160 words. '+langNote()+' When you suggest concrete actions, include times like "at 18:00" so they can be added to the plan.'},{role:'assistant',content:'OK.'},...hist];
+ const msgs=[{role:'system',content:coachSys(coach,ctx)},...hist.map(m=>({role:m.role,content:m.content}))];
  const el=document.createElement('div');el.className='m a';el.textContent='…';$('msgs').appendChild(el);
- try{const r=await sample(msgs,{cache:false,onText:({text})=>{el.textContent=text;$('msgs').scrollTop=1e9}});hist.push({role:'assistant',content:r.text});save()}
- catch(e){el.textContent=t(e&&e.code==='rate_limited'?'busyC':'failC');hist.pop()}
+ try{
+  let text='';
+  if(sample){const r=await sample(msgs,{cache:false,onText:({text})=>{el.textContent=text;$('msgs').scrollTop=1e9}});text=(r&&r.text)||''}
+  else if(window.__plannerAsk){text=await window.__plannerAsk(msgs);el.textContent=text||'…';$('msgs').scrollTop=1e9}
+  if(!text)throw new Error('empty reply');
+  hist.push({role:'assistant',content:text});save()
+ }catch(e){el.textContent=t(e&&e.code==='rate_limited'?'busyC':'failC');hist.pop()}
  busy=false;renderCoach()}
 
 /* ---------- GOALS ---------- */
@@ -1349,6 +1397,7 @@ setInterval(()=>{if($('quiz').classList.contains('on')||document.activeElement?.
     <div class="ag-av">✦</div>
     <div class="ag-hinfo">
       <b data-t="agTitle">Smart Agent</b>
+      <span id="agCoachName" style="display:block;font-size:11px;opacity:.78;margin-top:1px"></span>
       <span class="ag-stat" id="agStat"><i></i><span id="agStatTxt"></span></span>
     </div>
     <button class="ag-icbtn" id="agZenBtn" title="Zen Focus">🧘</button>
@@ -1488,6 +1537,7 @@ function getCfg(){
     const s=JSON.parse(localStorage.getItem(AG_KEY)||'{}');
     if(s&&typeof s==='object'){
       c.notif=!!s.notif;
+      if(typeof s.coach==='string'&&s.coach)c.coach=s.coach;
       c.providers=migrateProviders(s.providers);
     }
   }catch(e){}
@@ -1506,15 +1556,15 @@ const undoStore={};
 const pdfStore={};
 let pendingAtt=null; // {kind:'text'|'image', name, data}
 let agTab='chat';
-let activePersona='general';
-
-const PERSONAS=[
-  ['general','الوكيل الشامل','General Agent','You are a proactive all-in-one life planner agent.'],
-  ['pm','مدير مشاريع','Project Manager','You are a crisp project manager breaking big goals into milestones and deadlines.'],
-  ['gym','مدرب جيم','Fitness Coach','You are an energetic realistic fitness & recovery coach.'],
-  ['study','مدرب دراسة','Study Coach','You are an active-recall & exam prep study coach.'],
-  ['money','مستشار مالي','Budget Coach','You are a practical personal budget & spending-awareness coach (general education, not financial advice).']
+// The panel uses the same coach list as the Coaches page, so a coach picked in
+// one place sounds the same in the other. Each entry carries its own Arabic
+// system prompt and its own starter suggestions.
+const COACH_DEFS=(Array.isArray(window.__COACH_DEFS)&&window.__COACH_DEFS.length)?window.__COACH_DEFS:[
+  ['coach',['Your AI coach','مدربك الذكي'],['Talk about your day.','احكي عن يومك.'],'#ffc2dc','أنت مدرب حياة عملي ودافي جوه Planner 2027: تسمع، تطمن، وتوصل لخطوة واحدة صغيرة. متشخصش أمراض ومتديش نصايح مالية أو قانونية.',[['Help me plan today','ساعدني أرتب النهارده']]]
 ];
+const PERSONAS=COACH_DEFS.map(c=>[c[0],c[1][1],c[1][0],c[4],c[5]||[]]);
+let activePersona='coach';
+try{const _cc=(getCfg().coach||'');if(PERSONAS.some(p=>p[0]===_cc))activePersona=_cc}catch(e){}
 
 const TEMPLATES={
   travel:{en:'Travel Checklist',ar:'قائمة السفر',items:['Passport & ID','Phone charger & powerbank','Clothes & essentials','Toiletries & meds','Tickets & hotel confirmation']},
@@ -1924,9 +1974,13 @@ async function callApi(messages,logOut){
   e.failures=errs;throw e;
 }
 
+window.__plannerReady=()=>{try{return (getCfg().providers||[]).filter(provReady).length>0}catch(e){return false}};
+window.__plannerAsk=async(messages)=>{const d=await callApi(messages);const m=d&&d.choices&&d.choices[0]&&d.choices[0].message;return (m&&m.content)||''};
 function sysPrompt(){
   const S=ensureExtras(getS()),ar=isAr(),pObj=PERSONAS.find(x=>x[0]===activePersona)||PERSONAS[0];
-  return `${pObj[3]} Embedded inside Planner 2027. Today ${today()} ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}.
+  return `${pObj[3]}
+أنت شغال جوه Planner 2027 كـ"${ar?pObj[1]:pObj[2]}". التزم بتخصصك ده وبصوتك: متخرجش عنه، ومتقلبش لمدرب عام. مش دكتور ومش معالج: لو الموضوع طبي أو خطير وجّهه بلطف لدكتور أو لحد يثق فيه.
+Today ${today()} ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}.
 Language: ${ar?'Arabic (Egyptian-friendly)':'English'}.
 Memory: ${(S.agMemory||[]).join(' | ')||'none'}.
 Snapshot: ${JSON.stringify(execTool('get_planner_snapshot',{},[],[])).slice(0,2800)}`;
@@ -1988,12 +2042,16 @@ function updateStatus(){
   if($('agClearKeysLbl'))$('agClearKeysLbl').textContent=ar?'مسح المفاتيح':'Clear keys';
 }
 function renderPersonas(){
-  const ar=isAr();
+  const ar=isAr(),cur=PERSONAS.find(x=>x[0]===activePersona)||PERSONAS[0];
   $('agPersona').innerHTML=PERSONAS.map(([id,arN,enN])=>`<button type="button" class="chip" data-per="${id}" aria-pressed="${activePersona===id}">${ar?arN:enN}</button>`).join('');
+  const nm=document.getElementById('agCoachName');
+  if(nm)nm.textContent=ar?cur[1]:cur[2];
 }
 function renderQuick(){
-  const ar=isAr(),qs=ar?['/plan','/pdf','/focus','/zen','/ics','/models']:['/plan','/pdf','/focus','/zen','/ics','/models'];
-  $('agQuick').innerHTML=qs.map(x=>`<button class="chip" type="button" data-q="${x}">${x}</button>`).join('');
+  const ar=isAr(),cur=PERSONAS.find(x=>x[0]===activePersona)||PERSONAS[0];
+  const own=(cur[4]||[]).map(x=>x[ar?1:0]).filter(Boolean).slice(0,3);
+  const qs=[...own,'/plan','/models'];
+  $('agQuick').innerHTML=qs.map(x=>`<button class="chip" type="button" data-q="${esc(x)}">${esc(x)}</button>`).join('');
 }
 function renderCheckin(){
   const ov=getOverdue(getS()).length,ar=isAr();
@@ -2198,7 +2256,7 @@ $('agIn').addEventListener('input',e=>{
   }else $('agSlash').classList.remove('on');
 });
 $('agSlash').onclick=e=>{const b=e.target.closest('[data-sc]');if(b){$('agIn').value=b.dataset.sc;$('agSlash').classList.remove('on');$('agIn').focus()}};
-$('agPersona').onclick=e=>{const b=e.target.closest('[data-per]');if(b){activePersona=b.dataset.per;renderPersonas()}};
+$('agPersona').onclick=e=>{const b=e.target.closest('[data-per]');if(b){activePersona=b.dataset.per;try{const c=getCfg();c.coach=activePersona;saveCfg(c)}catch(e){}renderPersonas();renderQuick()}};
 
 let busy=false;
 async function sendPrompt(text){
