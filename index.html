@@ -1786,7 +1786,7 @@ async function fetchModelsFor(prov){
 }
 function httpErrText(status,body){
   let m='';
-  try{const j=JSON.parse(body);m=(j.error&&(j.error.message||j.error.type))||j.message||''}catch(e){m=String(body||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,160)}
+  try{let j=JSON.parse(body);if(Array.isArray(j))j=j[0]||{};m=(j.error&&(j.error.message||j.error.status||j.error.type))||j.message||'';if(typeof m!=='string')m=String(m)}catch(e){m=String(body||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,160)}
   const ar=isAr();
   if(status===401||status===403)return (ar?'المفتاح مرفوض':'Key rejected')+' ('+status+')'+(m?' — '+m:'');
   if(status===404)return (ar?'الموديل أو المسار غير موجود':'model or endpoint not found')+' (404)'+(m?' — '+m:'');
