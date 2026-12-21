@@ -2254,6 +2254,7 @@ $('agProvList').onclick=async e=>{
 };
 $('agProvList').onchange=e=>{
   if(e.target.dataset.pf==='enabled'){syncDraftFromDom();renderProvList();persistDraft();return}
+  if(e.target.dataset.pf==='privateContext'){syncDraftFromDom();renderProvList();persistDraft();const i=+e.target.closest('[data-pi]').dataset.pi;setProvSt(i,'ok',isAr()?(e.target.checked?'تم ✓ المزوّد المشترك هيشوف سياقك الكامل':'تم ✓ المزوّد المشترك هيشوف اللي بتكتبه بس'):(e.target.checked?'Saved ✓ full context allowed':'Saved ✓ only what you type'));return}
   if(e.target.dataset.pf==='modelPick'){
     syncDraftFromDom();
     const row=e.target.closest('[data-pi]'),i=row?+row.dataset.pi:-1;
